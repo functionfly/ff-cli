@@ -203,11 +203,16 @@ func (r *LocalTestRunner) Benchmark(config BenchmarkConfig) (*BenchmarkResult, e
 		mu.Unlock()
 	}
 
-	// Check for errors
-	select {
-	case err := <-errors:
-		return nil, err
-	default:
+	// Check for errors — the channel is closed after all workers finish,
+	// which happens before results is closed (drained above).
+	var firstErr error
+	for err := range errors {
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr != nil {
+		return nil, firstErr
 	}
 
 	duration := time.Since(start)

@@ -73,6 +73,23 @@ func TestGetChangelogEntries_HasCurrentVersion(t *testing.T) {
 	}
 }
 
+func TestGetChangelogEntries_HasV2(t *testing.T) {
+	entries := getChangelogEntries()
+	v2 := entries[0]
+	if v2.Version != "2.0.0" {
+		t.Fatalf("entries[0].Version = %q, want 2.0.0", v2.Version)
+	}
+	categories := map[string]bool{}
+	for _, c := range v2.Changes {
+		categories[c.Category] = true
+	}
+	for _, want := range []string{"added", "fixed", "changed"} {
+		if !categories[want] {
+			t.Errorf("2.0.0 should have at least one %s entry", want)
+		}
+	}
+}
+
 func TestGetChangelogEntries_AllHaveVersionsAndChanges(t *testing.T) {
 	entries := getChangelogEntries()
 	for _, e := range entries {
@@ -161,5 +178,8 @@ func TestRunChangelog_ContainsVersionHeaders(t *testing.T) {
 	}
 	if !strings.Contains(output, "1.0.0") {
 		t.Error("output should contain version 1.0.0")
+	}
+	if !strings.Contains(output, "2.0.0") {
+		t.Error("output should contain version 2.0.0")
 	}
 }

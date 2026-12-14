@@ -121,10 +121,6 @@ func flypyBuildRun(cmd *cobra.Command, args []string) {
 
 	// Create compiler
 	compiler := flypy.NewCompiler(config)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: failed to create compiler: %v\n", err)
-		os.Exit(1)
-	}
 
 	// Compile the function
 	ctx := context.Background()

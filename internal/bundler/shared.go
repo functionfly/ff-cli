@@ -18,7 +18,7 @@ func ReadEntryFile(manifest *manifest.Manifest) (string, []byte, error) {
 
 	sourceCode, err := os.ReadFile(entryFile)
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to read entry file '%s': %v", entryFile, err)
+		return "", nil, fmt.Errorf("failed to read entry file '%s': %w", entryFile, err)
 	}
 
 	if len(sourceCode) == 0 {
@@ -39,7 +39,7 @@ func ValidateEntryFile(entryFile string) error {
 		if os.IsNotExist(err) {
 			return fmt.Errorf("entry file '%s' not found", entryFile)
 		}
-		return fmt.Errorf("failed to access entry file '%s': %v", entryFile, err)
+		return fmt.Errorf("failed to access entry file '%s': %w", entryFile, err)
 	}
 
 	if info.IsDir() {
@@ -60,7 +60,7 @@ func ResolveWorkingDirectory(workingDir string) (string, error) {
 		// Use current directory if not specified
 		dir, err := os.Getwd()
 		if err != nil {
-			return "", fmt.Errorf("failed to get current working directory: %v", err)
+			return "", fmt.Errorf("failed to get current working directory: %w", err)
 		}
 		return dir, nil
 	}
@@ -68,7 +68,7 @@ func ResolveWorkingDirectory(workingDir string) (string, error) {
 	// Convert to absolute path
 	absDir, err := filepath.Abs(workingDir)
 	if err != nil {
-		return "", fmt.Errorf("failed to resolve working directory '%s': %v", workingDir, err)
+		return "", fmt.Errorf("failed to resolve working directory '%s': %w", workingDir, err)
 	}
 
 	// Verify the directory exists
@@ -77,7 +77,7 @@ func ResolveWorkingDirectory(workingDir string) (string, error) {
 		if os.IsNotExist(err) {
 			return "", fmt.Errorf("working directory '%s' does not exist", absDir)
 		}
-		return "", fmt.Errorf("failed to access working directory '%s': %v", absDir, err)
+		return "", fmt.Errorf("failed to access working directory '%s': %w", absDir, err)
 	}
 
 	if !info.IsDir() {
@@ -91,17 +91,18 @@ func ResolveWorkingDirectory(workingDir string) (string, error) {
 // This should be used with caution and typically restored after operations.
 func ChangeToWorkingDirectory(dir string) error {
 	if err := os.Chdir(dir); err != nil {
-		return fmt.Errorf("failed to change to working directory '%s': %v", dir, err)
+		return fmt.Errorf("failed to change to working directory '%s': %w", dir, err)
 	}
 	return nil
 }
 
 // WithWorkingDirectory executes a function within a specific working directory,
 // then restores the original working directory.
+// NOTE: This uses os.Chdir which is process-global. Do not call concurrently.
 func WithWorkingDirectory(dir string, fn func() error) error {
 	originalDir, err := os.Getwd()
 	if err != nil {
-		return fmt.Errorf("failed to get current directory: %v", err)
+		return fmt.Errorf("failed to get current directory: %w", err)
 	}
 
 	if err := ChangeToWorkingDirectory(dir); err != nil {

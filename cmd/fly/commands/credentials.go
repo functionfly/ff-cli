@@ -19,7 +19,68 @@ import (
 const (
 	keyringService = "functionfly"
 	keyringUser    = "cli-credentials"
+
+	// profileKeyringPrefix namespaces each profile's token inside the OS
+	// keychain, so two profiles never collide and a profile token can be
+	// revoked on its own.
+	profileKeyringPrefix = "cli-profile/"
+
+	// allowPlaintextEnv gates the plaintext credential store.
+	//
+	// WHY THIS IS OPT-IN
+	// ------------------
+	// The OS keychain is unavailable on a headless Linux box, in a CI
+	// runner and inside a container — which is exactly where a
+	// `~/.ff/credentials.json` is most likely to be captured by a backup,
+	// an image layer, or a CI artefact. Silently falling back to a
+	// plaintext file there turned a credential-at-rest downgrade into
+	// the DEFAULT behaviour on the platforms that least want it.
+	//
+	// With this gate, the plaintext store is only used when the operator
+	// has said so, and every read of it says so out loud.
+	allowPlaintextEnv = "FF_ALLOW_PLAINTEXT_CREDENTIALS"
 )
+
+// CredentialSource names where a token came from. It is reported by
+// `ff doctor` and `ff whoami` so the operator can see WHICH store is
+// holding the session, and whether that store is protected.
+type CredentialSource string
+
+const (
+	// SourceEnv is the FF_TOKEN environment variable — the supported
+	// path for CI and headless containers.
+	SourceEnv CredentialSource = "env"
+	// SourceKeyring is the OS keychain — the default on a desktop.
+	SourceKeyring CredentialSource = "keyring"
+	// SourceFile is the plaintext file at ~/.ff/credentials.json. It is
+	// only reachable when explicitly enabled, and it warns.
+	SourceFile CredentialSource = "file"
+	// SourceProfile is the active profile's token, read from the keyring.
+	SourceProfile CredentialSource = "profile"
+)
+
+// credentialResolution is the outcome of resolving credentials: the
+// credentials themselves plus the store they came from.
+type credentialResolution struct {
+	Credentials *Credentials
+	Source      CredentialSource
+}
+
+// plaintextAllowed reports whether the operator has opted into the
+// plaintext credential store.
+func plaintextAllowed() bool {
+	v := strings.TrimSpace(os.Getenv(allowPlaintextEnv))
+	return v == "1" || strings.EqualFold(v, "true") || strings.EqualFold(v, "yes")
+}
+
+// warnPlaintextStore tells the operator, on stderr, that a secret is being
+// read from a file that is not protected by the OS keychain.
+func warnPlaintextStore(path string) {
+	fmt.Fprintf(os.Stderr,
+		"⚠️  Reading credentials from %s — this file is not protected by the OS keychain.\n"+
+			"   Set %s=1 to allow this, or remove the file and run 'ff login'.\n",
+		path, allowPlaintextEnv)
+}
 
 // Credentials stores the authenticated user's identity and token.
 type Credentials struct {
@@ -60,22 +121,155 @@ func requireAuth() (*Credentials, error) {
 	return creds, nil
 }
 
-// LoadCredentials reads credentials from the OS keychain, falling back to the file on disk.
+// LoadCredentials resolves the session token.
+//
+// THE PRECEDENCE, AND WHY
+// -----------------------
+//  1. An active PROFILE's token, read from the OS keyring. A profile is
+//     an explicit "use this session" instruction, so it outranks the
+//     ambient session — but its token still lives in the keychain, not in
+//     the YAML file.
+//  2. FF_TOKEN. This is the supported path for CI, containers and other
+//     headless environments, and it is explicit by construction.
+//  3. The OS keychain — the default on a desktop.
+//  4. The plaintext file, ONLY when FF_ALLOW_PLAINTEXT_CREDENTIALS=1.
+//
+// There is no implicit plaintext path. Previously the keyring error was
+// treated as "use the file", which made the downgrade the default on
+// exactly the machines where it is least acceptable.
 func LoadCredentials() (*Credentials, error) {
-	// Try OS keychain first
-	data, err := keyring.Get(keyringService, keyringUser)
-	if err == nil {
-		var creds Credentials
-		if err := json.Unmarshal([]byte(data), &creds); err == nil {
-			if !creds.ExpiresAt.IsZero() && time.Now().After(creds.ExpiresAt) {
-				return nil, fmt.Errorf("your session has expired\n   → Run: ff login")
+	res, err := resolveCredentials()
+	if err != nil {
+		return nil, err
+	}
+	return res.Credentials, nil
+}
+
+// resolveCredentials is LoadCredentials with the source preserved.
+func resolveCredentials() (credentialResolution, error) {
+	// 1. An explicitly active profile.
+	if name := activeProfileNameAny(); name != "" {
+		entry, err := GetProfile(name)
+		if err == nil && entry != nil {
+			token, tokErr := profileToken(name)
+			if tokErr == nil && token != "" {
+				creds, err := profileCredentialsFromEntry(entry, token)
+				if err != nil {
+					return credentialResolution{}, err
+				}
+				return credentialResolution{Credentials: creds, Source: SourceProfile}, nil
 			}
-			return &creds, nil
+			// A profile with no token in the keyring must NOT silently
+			// fall back to a stale token written by an older build — but
+			// it MAY fall through to the ambient session below, which is
+			// what happens here.
 		}
 	}
 
-	// Fall back to file-based storage
-	return loadCredentialsFromFile()
+	// 2. FF_TOKEN — the headless / CI path.
+	if tok := strings.TrimSpace(os.Getenv("FF_TOKEN")); tok != "" {
+		return credentialResolution{
+			Credentials: &Credentials{
+				Version:   "1.0.0",
+				Token:     tok,
+				TokenType: "Bearer",
+				User:      UserInfo{Username: "token", Provider: "env"},
+			},
+			Source: SourceEnv,
+		}, nil
+	}
+
+	// 3. The OS keychain.
+	if data, err := keyring.Get(keyringService, keyringUser); err == nil {
+		var creds Credentials
+		if err := json.Unmarshal([]byte(data), &creds); err == nil {
+			if !creds.ExpiresAt.IsZero() && time.Now().After(creds.ExpiresAt) {
+				return credentialResolution{}, fmt.Errorf("your session has expired\n   → Run: ff login")
+			}
+			return credentialResolution{Credentials: &creds, Source: SourceKeyring}, nil
+		}
+	}
+
+	// 4. The plaintext file — only when explicitly allowed.
+	return resolvePlaintextCredentials()
+}
+
+// resolvePlaintextCredentials reads the plaintext store, refusing it
+// unless the operator opted in.
+func resolvePlaintextCredentials() (credentialResolution, error) {
+	path := canonicalCredentialsPath()
+	if path == "" {
+		return credentialResolution{}, fmt.Errorf("not logged in\n   → Run: ff login")
+	}
+
+	creds, loadErr := loadCredentialsFromFile()
+	if loadErr != nil {
+		return credentialResolution{}, loadErr
+	}
+
+	if !plaintextAllowed() {
+		return credentialResolution{}, fmt.Errorf(
+			"not logged in: %s holds a token but the plaintext credential store is disabled.\n"+
+				"   → Run: ff login, set FF_TOKEN, or set %s=1 to allow the plaintext store at %s",
+			path, allowPlaintextEnv, path)
+	}
+	warnPlaintextStore(path)
+	return credentialResolution{Credentials: creds, Source: SourceFile}, nil
+}
+
+// ActiveCredentialSource reports which store supplied the current session
+// token, or an empty string when no credentials resolve. It is used by
+// `ff doctor` and `ff whoami`.
+func ActiveCredentialSource() CredentialSource {
+	res, err := resolveCredentials()
+	if err != nil {
+		return ""
+	}
+	return res.Source
+}
+
+// activeProfileEntry resolves the active profile (if any) via the same
+// precedence chain as activeProfileName in profile_store.go. Returns nil
+// when no profile is active or the profile does not exist. Safe to call
+// before the cobra root command has finished initializing.
+func activeProfileEntry() *ProfileEntry {
+	name := activeProfileNameAny()
+	if name == "" {
+		return nil
+	}
+	entry, err := GetProfile(name)
+	if err != nil || entry == nil {
+		return nil
+	}
+	return entry
+}
+
+// profileCredentialsFromEntry adapts a profile entry into the *Credentials
+// shape callers expect. The token is the profile's stored token; the user
+// info is synthesized from the profile username.
+func profileCredentialsFromEntry(entry *ProfileEntry, token string) (*Credentials, error) {
+	username := entry.Username
+	if username == "" {
+		username = "unknown"
+	}
+	creds := &Credentials{
+		Version:   "1.0.0",
+		Token:     token,
+		TokenType: "Bearer",
+		User: UserInfo{
+			Username: username,
+			Provider: entry.Provider,
+		},
+	}
+	if entry.ExpiresAt != "" {
+		if t, err := time.Parse(time.RFC3339, entry.ExpiresAt); err == nil {
+			creds.ExpiresAt = t
+			if time.Now().After(creds.ExpiresAt) {
+				return nil, fmt.Errorf("profile %q session has expired\n   → Run: ff use <name> --refresh, or ff login", entry.Name)
+			}
+		}
+	}
+	return creds, nil
 }
 
 // loadCredentialsFromFile reads credentials from disk.
@@ -155,11 +349,24 @@ func SaveCredentials(creds *Credentials) error {
 
 	// Try OS keychain first
 	if err := keyring.Set(keyringService, keyringUser, string(data)); err != nil {
-		// Keychain unavailable (headless Linux, CI, etc.) — fall back to file
+		// The keychain is unavailable — headless Linux, CI, a container.
+		//
+		// Writing the token to a plaintext file there is a credential-at-
+		// rest DOWNGRADE, and those are exactly the environments where
+		// such a file is most likely to be captured by a backup, an
+		// image layer, or a CI artefact. So the fallback is opt-in: the
+		// operator has to say so.
+		if !plaintextAllowed() {
+			return fmt.Errorf(
+				"the OS keychain is unavailable (%v), so the session token cannot be stored securely.\n"+
+					"   → Set %s=1 to store it in %s instead (plaintext, mode 0600), or use FF_TOKEN in CI",
+				err, allowPlaintextEnv, "~/.ff/credentials.json")
+		}
 		if err := saveCredentialsToFile(creds); err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "⚠️  OS keychain unavailable — credentials saved to ~/.ff/credentials.json (chmod 600)\n")
+		fmt.Fprintf(os.Stderr,
+			"⚠️  OS keychain unavailable — credentials saved to ~/.ff/credentials.json (chmod 600, not protected by the keychain)\n")
 		return nil
 	}
 

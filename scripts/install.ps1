@@ -1,11 +1,11 @@
 # FunctionFly CLI installer for Windows
-# Usage: iwr -useb https://raw.githubusercontent.com/functionfly/fly/main/scripts/install.ps1 | iex
+# Usage: iwr -useb https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/install.ps1 | iex
 
 $ErrorActionPreference = "Stop"
 
-$Repo = "functionfly/fly"
+$Repo = "functionfly/ff-cli"
 $Binary = "ff"
-$InstallDir = if ($env:FLY_INSTALL_DIR) { $env:FLY_INSTALL_DIR } else { "$env:LOCALAPPDATA\ff\bin" }
+$InstallDir = if ($env:FF_INSTALL_DIR) { $env:FF_INSTALL_DIR } else { "$env:LOCALAPPDATA\ff\bin" }
 
 function Write-Info { param([string]$Msg) Write-Host "[ff] $Msg" -ForegroundColor Blue }
 function Write-Ok   { param([string]$Msg) Write-Host "[ff] $Msg" -ForegroundColor Green }
@@ -23,7 +23,7 @@ function Main {
         Write-Die "32-bit Windows is not supported"
     }
 
-    $version = if ($env:FLY_VERSION) { $env:FLY_VERSION } else { Get-LatestVersion }
+    $version = if ($env:FF_VERSION) { $env:FF_VERSION } else { Get-LatestVersion }
     $versionNum = $version -replace "^v", ""
 
     Write-Info "Installing ff $version for windows/$arch..."
@@ -37,16 +37,76 @@ function Main {
     try {
         Write-Info "Downloading $url"
         $archivePath = Join-Path $tmpDir $archive
+        Invoke-WebRequest -Uri $url -OutFile $archivePath -UseBasicParsing
+
+        # VERIFICATION IS MANDATORY, NOT BEST-EFFORT.
+        #
+        # The previous version verified the checksum only if the checksums
+        # file downloaded AND listed this archive; every other path fell
+        # through to the install. "Tampered release", "release server
+        # unreachable" and "archive renamed" were therefore indistinguishable
+        # from success, and all three ended with the binary copied onto the
+        # user's PATH.
+        #
+        # The rules now: checksums.txt must download, must list this
+        # archive, the digest must match, and the checksums file must carry
+        # a cosign signature that verifies. Any failure exits non-zero.
+        $checksumsUrl = "https://github.com/$Repo/releases/download/$version/checksums.txt"
+        $checksumsPath = Join-Path $tmpDir "checksums.txt"
+        $signaturePath = "$checksumsPath.sig"
+        $certPath = "$checksumsPath.pem"
+
         try {
-            Invoke-WebRequest -Uri $url -OutFile $archivePath -UseBasicParsing
+            Invoke-WebRequest -Uri $checksumsUrl -OutFile $checksumsPath -UseBasicParsing
         } catch {
-            $legacyArchive = "fly_${versionNum}_windows_${arch}.zip"
-            $legacyUrl = "https://github.com/$Repo/releases/download/$version/$legacyArchive"
-            Write-Info "Falling back to legacy asset $legacyArchive"
-            $archive = $legacyArchive
-            $archivePath = Join-Path $tmpDir $archive
-            Invoke-WebRequest -Uri $legacyUrl -OutFile $archivePath -UseBasicParsing
+            Write-Die "Could not download checksums.txt - refusing to install an unverified binary."
         }
+
+        $expectedHash = (Get-Content $checksumsPath | Where-Object { $_ -match [regex]::Escape($archive) } | ForEach-Object { ($_ -split '\s+')[0] } | Select-Object -First 1)
+        if (-not $expectedHash) {
+            Write-Die "checksums.txt does not list $archive - refusing to install an unverified binary."
+        }
+
+        $actualHash = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLower()
+        if ($actualHash -ne $expectedHash.ToLower()) {
+            Write-Die "Checksum verification failed. Expected $expectedHash, got $actualHash"
+        }
+        Write-Info "Checksum verified"
+
+        # Verify the cosign signature over checksums.txt.
+        #
+        # An unsigned checksums file only proves the download did not
+        # corrupt; anyone able to write a release asset could write a
+        # matching one. The signature binds the checksum list to a keyless
+        # OIDC identity issued to THIS repository's release workflow.
+        $cosign = Get-Command cosign -ErrorAction SilentlyContinue
+        if (-not $cosign) {
+            Write-Die "cosign not found - cannot verify the release signature, refusing to install. Install it from https://github.com/sigstore/cosign/releases"
+        }
+
+        try {
+            Invoke-WebRequest -Uri "$checksumsUrl.sig" -OutFile $signaturePath -UseBasicParsing
+            Invoke-WebRequest -Uri "$checksumsUrl.pem" -OutFile $certPath -UseBasicParsing
+        } catch {
+            Write-Die "Could not download the release signature - refusing to install an unverified binary."
+        }
+
+        $identity = if ($env:FF_COSIGN_IDENTITY) {
+            $env:FF_COSIGN_IDENTITY
+        } else {
+            "https://github.com/$Repo/.github/workflows/release.yml@refs/tags/v*"
+        }
+
+        & cosign verify-blob `
+            --certificate $certPath `
+            --signature $signaturePath `
+            --certificate-identity $identity `
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" `
+            $checksumsPath | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Die "Release signature verification FAILED - refusing to install."
+        }
+        Write-Info "Release signature verified"
 
         Write-Info "Extracting..."
         Expand-Archive -Path $archivePath -DestinationPath $tmpDir -Force

@@ -71,7 +71,12 @@ func TestPythonExecutor_RunsHandler(t *testing.T) {
 	if err := os.Chdir(tmp); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chdir("/") })
+	// Restore the *original* working directory, not "/". Chdir("/") leaves
+	// every test that runs after this one in the filesystem root, where
+	// relative fixture paths resolve differently. This was the root cause of
+	// intermittent failures elsewhere in the package.
+	cwd, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(cwd) })
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 15000}
 	ex := newPythonExecutor(mf, "main.py")
@@ -112,7 +117,12 @@ func TestPythonExecutor_HandlerErrorReturns500(t *testing.T) {
 	if err := os.Chdir(tmp); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chdir("/") })
+	// Restore the *original* working directory, not "/". Chdir("/") leaves
+	// every test that runs after this one in the filesystem root, where
+	// relative fixture paths resolve differently. This was the root cause of
+	// intermittent failures elsewhere in the package.
+	cwd, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(cwd) })
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 15000}
 	ex := newPythonExecutor(mf, "main.py")
@@ -146,7 +156,12 @@ async def fetch(request, env, ctx):
 	if err := os.Chdir(tmp); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chdir("/") })
+	// Restore the *original* working directory, not "/". Chdir("/") leaves
+	// every test that runs after this one in the filesystem root, where
+	// relative fixture paths resolve differently. This was the root cause of
+	// intermittent failures elsewhere in the package.
+	cwd, _ := os.Getwd()
+	t.Cleanup(func() { _ = os.Chdir(cwd) })
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 200}
 	ex := newPythonExecutor(mf, "main.py")

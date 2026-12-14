@@ -57,7 +57,7 @@ func IsColorTerminal() bool {
 
 // Prompt asks the user a question and returns their answer.
 func Prompt(question, defaultVal string) string {
-	if !IsInteractive() {
+	if NoInputMode || !IsInteractive() {
 		return defaultVal
 	}
 	if defaultVal != "" {
@@ -76,7 +76,7 @@ func Prompt(question, defaultVal string) string {
 
 // PromptSelect asks the user to choose from a list of options.
 func PromptSelect(question string, options []string, defaultVal string) string {
-	if !IsInteractive() {
+	if NoInputMode || !IsInteractive() {
 		return defaultVal
 	}
 	fmt.Printf("%s\n", question)
@@ -108,6 +108,9 @@ func PromptSelect(question string, options []string, defaultVal string) string {
 
 // PromptConfirm asks a yes/no question.
 func PromptConfirm(question string, defaultYes bool) bool {
+	if NoInputMode {
+		return defaultYes
+	}
 	if !IsInteractive() {
 		return defaultYes
 	}
@@ -146,10 +149,14 @@ func resolveBaseURL() string {
 //  3. https://functionfly.com
 func resolveAuthSiteURL() string {
 	if v := os.Getenv("FF_AUTH_SITE_URL"); v != "" {
-		if u, err := url.Parse(v); err == nil && u.Scheme != "" && u.Host != "" {
-			return strings.TrimRight(v, "/")
+		// The auth site is where the browser is sent to complete a login,
+		// so it must be HTTPS for a remote host — otherwise the user is
+		// walked into a cleartext session on a page they believe is secure.
+		if u, err := requireSecureTransport(v, "auth site"); err == nil {
+			return strings.TrimRight(u.String(), "/")
+		} else {
+			fmt.Fprintf(os.Stderr, "⚠️  Ignoring unsafe FF_AUTH_SITE_URL=%q (%v) — using default\n", v, err)
 		}
-		fmt.Fprintf(os.Stderr, "⚠️  Ignoring invalid FF_AUTH_SITE_URL=%q — using default\n", v)
 	}
 	if api := os.Getenv("FF_API_URL"); api != "" {
 		if u, err := url.Parse(api); err == nil {
@@ -188,10 +195,31 @@ func resolveExpiresAt(apiExpiresAt string) time.Time {
 
 // openBrowser opens the given URL in the system default browser.
 // It returns an error if the browser cannot be launched.
+// shellUnsafeURLChars are the characters cmd.exe reinterprets when it
+// re-parses its argument list as a command line.
+//
+// WHY THIS MATTERS
+// ---------------
+// The Windows branch used to be `cmd /c start "" <url>`. cmd.exe does NOT
+// receive an argv array — it receives a command line that it re-parses, so
+// `&`, `|`, `^` and friends inside the URL become command separators.
+// The URL here comes from the API's response body (the OAuth login URL),
+// so a compromised or spoofed API could hand back
+// "https://x/&calc" and execute a command on the developer's machine
+// during `ff login`.
+const shellUnsafeURLChars = "&|<>^\"\n\r\t%!"
+
+// openBrowser opens the given URL in the system default browser.
+//
+// The URL is not under the caller's control — it arrives from the API — so
+// it is validated before it is handed to anything that might re-parse it.
 func openBrowser(targetURL string) error {
 	u, err := url.Parse(targetURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return fmt.Errorf("refusing to open URL with unsupported scheme or missing host: %s", targetURL)
+	}
+	if strings.ContainsAny(u.String(), shellUnsafeURLChars) {
+		return fmt.Errorf("refusing to open URL containing shell metacharacters: %s", u.String())
 	}
 	var cmd string
 	var args []string
@@ -200,14 +228,25 @@ func openBrowser(targetURL string) error {
 		cmd = "open"
 		args = []string{u.String()}
 	case "windows":
-		cmd = "cmd"
-		args = []string{"/c", "start", "", u.String()}
+		// rundll32 hands the URL to the shell's protocol handler without
+		// cmd.exe ever re-parsing it, so no metacharacter can escape into
+		// a command. explorer.exe is the fallback when rundll32 is absent.
+		cmd = "rundll32"
+		args = []string{"url.dll,FileProtocolHandler", u.String()}
 	default:
 		cmd = "xdg-open"
 		args = []string{u.String()}
 	}
 	err = exec.Command(cmd, args...).Run()
 	if err != nil {
+		if runtime.GOOS == "windows" {
+			// rundll32 may be unavailable in a trimmed PATH; explorer
+			// is the conventional second choice and is equally safe
+			// (it also does not go through a command line re-parse).
+			if err2 := exec.Command("explorer.exe", u.String()).Run(); err2 == nil {
+				return nil
+			}
+		}
 		return fmt.Errorf("%s: %w", cmd, err)
 	}
 	return nil

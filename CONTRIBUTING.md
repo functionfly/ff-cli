@@ -4,7 +4,7 @@ Thanks for your interest in contributing to `ff-cli`! This guide covers everythi
 
 ## Prerequisites
 
-- Go 1.22 or later
+- Go 1.25 or later
 - Git
 - golangci-lint (for linting)
 
@@ -18,7 +18,7 @@ Optional (for integration tests):
 git clone https://github.com/functionfly/ff-cli.git
 cd ff-cli
 go mod download
-go build ./cmd/ff
+go build -o ff ./cmd/fly
 ```
 
 Run the binary:

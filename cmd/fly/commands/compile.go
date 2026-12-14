@@ -15,7 +15,8 @@ var compileCmd = &cobra.Command{
 
 Supported compilers:
   python    Compile Python functions to WebAssembly (WASM)
-  rust      Compile Rust functions to WebAssembly (WASM)`,
+  rust      Compile Rust functions to WebAssembly (WASM)
+  go        Compile Go functions to static native binaries (.ffbin)`,
 	SilenceUsage: true,
 }
 
@@ -30,4 +31,7 @@ func init() {
 
 	// Add rust subcommand
 	compileCmd.AddCommand(newCompileRustCmd())
+
+	// Add go subcommand
+	compileCmd.AddCommand(newCompileGoCmd())
 }

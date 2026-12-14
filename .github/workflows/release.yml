@@ -13,8 +13,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
 jobs:
-  release:
-    name: Release
+  test:
+    name: Pre-release Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -25,6 +25,45 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      - name: Run tests
+        run: go test -race -timeout 600s ./...
+
+      - name: Run vet
+        run: go vet ./...
+
+  release:
+    name: Release
+    needs: test
+    runs-on: ubuntu-latest
+    # Keyless signing needs an OIDC token, which GitHub issues only to a
+    # job whose id-token permission is granted. Without this the cosign
+    # sign step cannot obtain an identity and the release fails.
+    permissions:
+      contents: write
+      packages: write
+      # Required for keyless (OIDC) signing. The identity that is minted is
+      # bound to THIS workflow in THIS repository, which is what the
+      # installer and `ff self-update` pin when they verify.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # cosign signs the checksum file. It is installed here rather than
+      # being assumed present on the runner image, and it is pinned to a
+      # release tag so the release job cannot be altered by a moving
+      # upstream ref.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3.7.0
+        with:
+          cosign-release: 'v2.4.1'
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6

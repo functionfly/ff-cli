@@ -271,12 +271,7 @@ func compileWithWasmBindgen(jsSource string, manifest *manifest.Manifest) ([]byt
 
 // createTypeScriptWasmFallback creates a JavaScript wrapper for the WASM runtime
 func createTypeScriptWasmFallback(jsBundle []byte, manifest *manifest.Manifest, config *TypeScriptWASMConfig) ([]byte, error) {
-	// Extract handler name from manifest
-	// Extract handler name from manifest (default to "handler")
 	handlerName := "handler"
-	if handlerName == "" {
-		handlerName = "handler"
-	}
 
 	// Create a wrapper that works with our WASM runtime
 	wrapper := createJSWrapper(string(jsBundle), handlerName, manifest)
@@ -389,7 +384,19 @@ func createJSWrapper(jsSource string, handlerName string, manifest *manifest.Man
 
 // escapeJSString properly escapes a JavaScript string for embedding
 func escapeJSString(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `"`, `\"`), "\n", `\n`), "\r", `\r`)
+	r := strings.NewReplacer(
+		`\`, `\\`,
+		`"`, `\"`,
+		`'`, `\'`,
+		"\n", `\n`,
+		"\r", `\r`,
+		"\t", `\t`,
+		"`", "\\`",
+		"$", `\$`,
+		"\x00", `\0`,
+		"</", `<\/`,
+	)
+	return r.Replace(s)
 }
 
 // getEsbuildTarget converts WASM target to esbuild target

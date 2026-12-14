@@ -140,36 +140,51 @@ func IdentifyWatchableFiles(runtime string) []string {
 	return files
 }
 
-// ShouldIgnoreFile checks if a file should be ignored during watching
+// ShouldIgnoreFile checks if a file should be ignored during watching.
+// It ignores temporary files, build artifacts, editor droppings, vendored
+// directories, and the CLI's own compiled tooling — matched by exact base
+// name so user files that merely contain "ff"/"fly" (traffic.js, coffee.ts,
+// diff.py…) still trigger hot reload.
 func ShouldIgnoreFile(filename string) bool {
-	// Ignore temporary files, build artifacts, and common editor files
-	ignorePatterns := []string{
-		"*.tmp",
-		"*.temp",
-		"*.swp",
-		"*.bak",
-		"*.log",
+	ignoreSuffixes := []string{
+		".tmp",
+		".temp",
+		".swp",
+		".bak",
+		".log",
+		".wasm",
+	}
+	ignoreDirs := []string{
 		"node_modules/",
 		".git/",
 		"dist/",
 		"build/",
 		"target/",
-		"*.wasm",
-		"functionfly-local",
-		"functionfly",
-		"fly",
+	}
+	// Compiled CLI/runtime artifacts — compare against the base name only.
+	toolBinaries := []string{
 		"ff",
+		"fly",
+		"functionfly",
+		"functionfly-local",
 		"migrate",
 		"health-monitor",
 		"orchestrator-api",
 	}
 
-	for _, pattern := range ignorePatterns {
-		if strings.Contains(filename, pattern) {
+	for _, suffix := range ignoreSuffixes {
+		if strings.HasSuffix(filename, suffix) {
 			return true
 		}
-		// Check for file extension matches
-		if strings.HasSuffix(filename, strings.TrimPrefix(pattern, "*")) {
+	}
+	for _, dir := range ignoreDirs {
+		if strings.Contains(filename, dir) {
+			return true
+		}
+	}
+	base := filepath.Base(filename)
+	for _, bin := range toolBinaries {
+		if base == bin {
 			return true
 		}
 	}

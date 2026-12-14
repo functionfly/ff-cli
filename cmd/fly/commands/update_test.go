@@ -1,122 +1,90 @@
 package commands
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 )
 
-func TestBumpVersion_Patch(t *testing.T) {
-	tests := []struct {
-		current string
-		want    string
+func TestBumpVersion(t *testing.T) {
+	cases := []struct {
+		current, bump, want string
+		wantErr             bool
 	}{
-		{"1.0.0", "1.0.1"},
-		{"1.0.99", "1.0.100"},
-		{"0.0.0", "0.0.1"},
-		{"10.20.30", "10.20.31"},
+		{"1.0.0", "patch", "1.0.1", false},
+		{"1.0.0", "minor", "1.1.0", false},
+		{"1.0.0", "major", "2.0.0", false},
+		{"1.0.9", "patch", "1.0.10", false},
+		{"1.9.9", "minor", "1.10.0", false},
+		{"9.9.9", "major", "10.0.0", false},
+		{"1.0.0", "2.5.7", "2.5.7", false},
+		{"1.0.0", "v2.0.0", "2.0.0", false},
+		{"v1.0.0", "patch", "1.0.1", false},
+		{"1.0.0", "", "", true},         // empty bump → default branch tries to split ""
+		{"1.0", "patch", "", true},      // only 2 parts
+		{"abc", "patch", "", true},      // non-numeric
+		{"1.x.0", "patch", "", true},    // non-numeric minor
+		{"1.0.0", "wat", "1.0.0", true}, // invalid bump name that's not semver
+		{"1.0.0", "1.0", "", true},      // bump is not semver-shaped
 	}
-	for _, tt := range tests {
-		got, err := bumpVersion(tt.current, "patch")
-		if err != nil {
-			t.Errorf("bumpVersion(%q, patch) unexpected error: %v", tt.current, err)
+	for _, c := range cases {
+		got, err := bumpVersion(c.current, c.bump)
+		if c.wantErr {
+			if err == nil {
+				t.Errorf("%q + %q: expected error, got %q", c.current, c.bump, got)
+			}
 			continue
 		}
-		if got != tt.want {
-			t.Errorf("bumpVersion(%q, patch) = %q, want %q", tt.current, got, tt.want)
+		if err != nil {
+			t.Errorf("%q + %q: unexpected error: %v", c.current, c.bump, err)
+			continue
+		}
+		if got != c.want {
+			t.Errorf("%q + %q: got %q, want %q", c.current, c.bump, got, c.want)
 		}
 	}
 }
 
-func TestBumpVersion_Minor(t *testing.T) {
-	tests := []struct {
-		current string
-		want    string
-	}{
-		{"1.0.0", "1.1.0"},
-		{"1.5.99", "1.6.0"},
-		{"0.0.5", "0.1.0"},
+func TestRunUpdate_HappyPath(t *testing.T) {
+	dir := t.TempDir()
+	cwd, _ := os.Getwd()
+	defer func() { _ = os.Chdir(cwd) }()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("chdir: %v", err)
 	}
-	for _, tt := range tests {
-		got, err := bumpVersion(tt.current, "minor")
-		if err != nil {
-			t.Errorf("bumpVersion(%q, minor) unexpected error: %v", tt.current, err)
-			continue
-		}
-		if got != tt.want {
-			t.Errorf("bumpVersion(%q, minor) = %q, want %q", tt.current, got, tt.want)
-		}
+	if err := os.WriteFile("functionfly.jsonc",
+		[]byte(`{"name":"alice/test","version":"1.0.0","runtime":"node20"}`),
+		0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
 	}
-}
-
-func TestBumpVersion_Major(t *testing.T) {
-	tests := []struct {
-		current string
-		want    string
-	}{
-		{"1.0.0", "2.0.0"},
-		{"0.9.99", "1.0.0"},
-		{"3.14.15", "4.0.0"},
-	}
-	for _, tt := range tests {
-		got, err := bumpVersion(tt.current, "major")
-		if err != nil {
-			t.Errorf("bumpVersion(%q, major) unexpected error: %v", tt.current, err)
-			continue
+	out := captureStdout(t, func() {
+		if err := runUpdate("patch"); err != nil {
+			t.Fatalf("runUpdate: %v", err)
 		}
-		if got != tt.want {
-			t.Errorf("bumpVersion(%q, major) = %q, want %q", tt.current, got, tt.want)
+	})
+	for _, want := range []string{"1.0.0", "1.0.1", "ff publish"} {
+		if !containsAny(out, want) {
+			t.Errorf("missing %q in: %s", want, out)
 		}
 	}
-}
-
-func TestBumpVersion_ExplicitVersion(t *testing.T) {
-	tests := []struct {
-		current string
-		bump    string
-		want    string
-	}{
-		{"1.0.0", "2.0.0", "2.0.0"},
-		{"1.0.0", "0.1.0", "0.1.0"},
-		{"1.0.0", "10.20.30", "10.20.30"},
-		{"1.0.0", "v2.0.0", "2.0.0"}, // v prefix stripped
-	}
-	for _, tt := range tests {
-		got, err := bumpVersion(tt.current, tt.bump)
-		if err != nil {
-			t.Errorf("bumpVersion(%q, %q) unexpected error: %v", tt.current, tt.bump, err)
-			continue
-		}
-		if got != tt.want {
-			t.Errorf("bumpVersion(%q, %q) = %q, want %q", tt.current, tt.bump, got, tt.want)
-		}
-	}
-}
-
-func TestBumpVersion_VPrefixOnCurrent(t *testing.T) {
-	got, err := bumpVersion("v1.2.3", "patch")
+	// Verify the manifest was actually bumped on disk.
+	data, err := os.ReadFile(filepath.Join(dir, "functionfly.jsonc"))
 	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+		t.Fatalf("read: %v", err)
 	}
-	if got != "1.2.4" {
-		t.Errorf("bumpVersion(v1.2.3, patch) = %q, want %q", got, "1.2.4")
-	}
-}
-
-func TestBumpVersion_InvalidVersion(t *testing.T) {
-	invalid := []string{"", "1.0", "1", "abc", "1.0.0.0", "1.0.x"}
-	for _, v := range invalid {
-		_, err := bumpVersion(v, "patch")
-		if err == nil {
-			t.Errorf("bumpVersion(%q, patch) should return error", v)
-		}
+	if !containsAny(string(data), "1.0.1") {
+		t.Errorf("manifest should have new version 1.0.1:\n%s", data)
 	}
 }
 
-func TestBumpVersion_InvalidBump(t *testing.T) {
-	invalid := []string{"", "invalid", "1.0", "abc"}
-	for _, b := range invalid {
-		_, err := bumpVersion("1.0.0", b)
-		if err == nil {
-			t.Errorf("bumpVersion(1.0.0, %q) should return error", b)
-		}
+func TestRunUpdate_NoManifest(t *testing.T) {
+	dir := t.TempDir()
+	cwd, _ := os.Getwd()
+	defer func() { _ = os.Chdir(cwd) }()
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	if err := runUpdate("patch"); err == nil {
+		t.Fatal("expected error when no manifest present")
 	}
 }

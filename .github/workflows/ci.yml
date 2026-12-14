@@ -32,7 +32,38 @@ jobs:
           cache: true
 
       - name: Run golangci-lint
-        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest && golangci-lint run --timeout=5m ./...
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 && golangci-lint run --timeout=5m ./...
+
+  security:
+    name: Security
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run govulncheck
+        run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
+
+      # gosec is PINNED to a release tag.
+      #
+      # It was pinned to @master, which is a mutable ref: whoever controls
+      # the upstream default branch controls the security scanner that runs
+      # in this repository's CI, with the repository's read access. A
+      # scanner that can be changed by a third party is not a control.
+      #
+      # The G499 (weak crypto) and G117 (hardcoded credentials)
+      # exclusions are GONE. Those are exactly the two rules that would
+      # have caught the plaintext credential store and the unsigned
+      # release pipeline that this change set fixes. A rule that keeps
+      # firing on legitimate code is fixed in the code, not silenced here.
+      - name: Run gosec
+        uses: securego/gosec@v2.21.4
+        with:
+          args: ./...
 
   test:
     name: Test (${{ matrix.os }})
@@ -50,7 +81,7 @@ jobs:
           cache: true
 
       - name: Run tests
-        run: go test -v -race -timeout 120s ./...
+        run: go test -v -race -timeout 600s ./...
 
   integration:
     name: Integration Tests
@@ -71,6 +102,53 @@ jobs:
 
       - name: Run integration tests
         run: go test -v -race -timeout 600s -tags integration ./...
+
+  route-coverage:
+    name: Route coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The platform route table is checked in as a snapshot, so this gate
+      # runs without a credential. The script reports the CLI paths that do
+      # not exist on the platform — the calls that would 404 at runtime.
+      #
+      # When the platform repository IS available (the scheduled job below,
+      # or a local run with --platform-dir), the gate compares against the
+      # LIVE route table instead of the snapshot.
+      - name: Check CLI paths against the platform route table
+        run: |
+          python3 scripts/check-platform-routes.py --json > route-report.json
+          python3 scripts/check-platform-routes.py
+
+  securitymanifest-parity:
+    name: Security manifest parity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      # The .ffbin / .ffsec wire format is a contract with the orchestrator.
+      # The CLI vendors the orchestrator's securitymanifest package (the
+      # orchestrator module is private), so the two copies can drift.
+      #
+      # The orchestrator repository is NOT available in this checkout, so the
+      # script SKIPS — exit 0 with a clear message — rather than failing a
+      # build that cannot reach a private repository. The job exists so the
+      # check is wired and runs wherever the platform IS available (a
+      # fork with the orchestrator as a second checkout, or a local run).
+      - name: Compare the vendored package against the orchestrator's copy
+        run: |
+          bash scripts/check-securitymanifest-parity.sh "${PLATFORM_DIR:-}"
 
   build:
     name: Build (snapshot)

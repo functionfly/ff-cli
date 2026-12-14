@@ -46,7 +46,7 @@ func (v *Validator) ValidateManifest() ValidationResult {
 	}
 
 	// Check for valid runtime
-	validRuntimes := []string{"node", "python", "go", "generic"}
+	validRuntimes := []string{"node18", "node20", "python3.11", "deno", "bun", "rust", "browser-wasm"}
 	isValidRuntime := false
 	for _, runtime := range validRuntimes {
 		if v.manifest.Runtime == runtime {
@@ -74,7 +74,7 @@ func (v *Validator) ValidateManifest() ValidationResult {
 func (v *Validator) ValidateRuntime() ValidationResult {
 	// Check if runtime files exist
 	switch v.manifest.Runtime {
-	case "node":
+	case "node18", "node20", "deno", "bun":
 		if !fileExists("package.json") {
 			return ValidationResult{
 				Check:   "Runtime: Node.js",
@@ -82,7 +82,7 @@ func (v *Validator) ValidateRuntime() ValidationResult {
 				Message: "package.json not found for Node.js runtime",
 			}
 		}
-	case "python":
+	case "python3.11":
 		pythonFiles := []string{"requirements.txt", "pyproject.toml", "setup.py"}
 		found := false
 		for _, file := range pythonFiles {
@@ -98,12 +98,12 @@ func (v *Validator) ValidateRuntime() ValidationResult {
 				Message: "no Python dependency file found (requirements.txt, pyproject.toml, or setup.py)",
 			}
 		}
-	case "go":
-		if !fileExists("go.mod") {
+	case "rust":
+		if !fileExists("Cargo.toml") {
 			return ValidationResult{
-				Check:   "Runtime: Go",
+				Check:   "Runtime: Rust",
 				Passed:  false,
-				Message: "go.mod not found for Go runtime",
+				Message: "Cargo.toml not found for Rust runtime",
 			}
 		}
 	}
@@ -118,7 +118,7 @@ func (v *Validator) ValidateRuntime() ValidationResult {
 // ValidateDependencies validates function dependencies
 func (v *Validator) ValidateDependencies() ValidationResult {
 	switch v.manifest.Runtime {
-	case "node":
+	case "node18", "node20", "deno", "bun":
 		if !fileExists("package.json") {
 			return ValidationResult{
 				Check:   "Dependencies: Node.js",
@@ -126,9 +126,7 @@ func (v *Validator) ValidateDependencies() ValidationResult {
 				Message: "package.json not found",
 			}
 		}
-		// Could add more sophisticated dependency validation here
-	case "python":
-		// Basic check for Python dependencies
+	case "python3.11":
 		pythonDepsFound := false
 		pythonDepFiles := []string{"requirements.txt", "pyproject.toml", "setup.py"}
 		for _, file := range pythonDepFiles {
@@ -144,12 +142,12 @@ func (v *Validator) ValidateDependencies() ValidationResult {
 				Message: "no dependency file found",
 			}
 		}
-	case "go":
-		if !fileExists("go.mod") {
+	case "rust":
+		if !fileExists("Cargo.toml") {
 			return ValidationResult{
-				Check:   "Dependencies: Go",
+				Check:   "Dependencies: Rust",
 				Passed:  false,
-				Message: "go.mod not found",
+				Message: "Cargo.toml not found",
 			}
 		}
 	}
@@ -212,12 +210,16 @@ func (v *Validator) ValidateStrict() []ValidationResult {
 // getEntryPoint returns the expected entry point file for the runtime
 func (v *Validator) getEntryPoint() string {
 	switch v.manifest.Runtime {
-	case "node":
+	case "node18", "node20", "deno":
 		return "index.js"
-	case "python":
+	case "bun":
+		return "index.ts"
+	case "python3.11":
 		return "main.py"
-	case "go":
-		return "main.go"
+	case "rust":
+		return "src/lib.rs"
+	case "browser-wasm":
+		return "index.js"
 	default:
 		return ""
 	}
@@ -229,7 +231,9 @@ func fileExists(filename string) bool {
 	return !os.IsNotExist(err)
 }
 
-// findLargeFiles finds files larger than the specified size
+// findLargeFiles finds files larger than the specified size, ignoring hidden
+// entries (dotfiles and dot-directories such as .git are skipped entirely so
+// VCS internals never trip the deployment size check).
 func findLargeFiles(dir string, maxSize int64) []string {
 	var largeFiles []string
 
@@ -238,8 +242,15 @@ func findLargeFiles(dir string, maxSize int64) []string {
 			return nil
 		}
 
-		// Skip directories and hidden files
-		if info.IsDir() || strings.HasPrefix(info.Name(), ".") {
+		// Skip hidden files and descend past hidden directories (.git, .cache…).
+		if strings.HasPrefix(info.Name(), ".") && path != "." {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+
+		if info.IsDir() {
 			return nil
 		}
 

@@ -13,13 +13,12 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 3 {
-		fmt.Println("Usage: dump <mode> <output-file>")
+	if len(os.Args) < 4 {
+		fmt.Println("Usage: dump <mode> <output-file> <source-file>")
 		os.Exit(1)
 	}
 	mode := os.Args[1]
 	outFile := os.Args[2]
-
 	source := os.Args[3]
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

@@ -1,11 +1,12 @@
 # Binaries
-/fly
+/ff
 /dist/
 *.exe
 *.test
 
 # Build artifacts
 bin/
+sbom.spdx.json
 
 # Go workspace
 /vendor/
@@ -29,4 +30,25 @@ Thumbs.db
 # Test cache
 /tmp/
 *.out
+*.prof
 coverage.txt
+coverage.html
+
+# Build outputs. `go build ./cmd/fly` writes ./fly at the repo root; building
+# from inside cmd/ writes ./cmd/fly/fly. Neither should ever be committed — a
+# 44 MB binary in git is unreviewable and silently shadows the real source.
+/fly
+/cmd/fly/fly
+/ff
+/bin/
+
+# Local scratch projects created by manual `ff init` / `ff migrate` drills.
+*.fn/
+
+# Python bytecode from the scripts/ tools.
+__pycache__/
+*.pyc
+
+# Scratch output from local drills.
+/artifacts/
+/my-agent/

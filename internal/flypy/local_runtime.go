@@ -89,10 +89,9 @@ type LocalRuntime struct {
 	limitersMu sync.Mutex
 
 	// stopCleanup is closed by Stop to terminate the limiter GC goroutine.
-	// stopOnce guards close() so Stop() is idempotent and safe to call
-	// from both Reload() and the process shutdown path.
+	// stopMu guards the channel lifecycle so Stop() and Reload() don't race.
 	stopCleanup chan struct{}
-	stopOnce    sync.Once
+	stopMu      sync.Mutex
 }
 
 type ipLimiter struct {
@@ -167,8 +166,9 @@ func applyDefaults(c *LocalRuntimeConfig) {
 func (r *LocalRuntime) Start(ctx context.Context) error {
 	// Re-arm the stop channel for the case where Reload() invokes
 	// Start() after a previous Stop().
-	r.stopOnce = sync.Once{}
+	r.stopMu.Lock()
 	r.stopCleanup = make(chan struct{})
+	r.stopMu.Unlock()
 	go r.evictIdleLimiters()
 
 	mux := http.NewServeMux()
@@ -214,7 +214,13 @@ func (r *LocalRuntime) Start(ctx context.Context) error {
 // Stop stops the local runtime server and background goroutines.
 // Safe to call multiple times; only the first call has any effect.
 func (r *LocalRuntime) Stop(ctx context.Context) error {
-	r.stopOnce.Do(func() { close(r.stopCleanup) })
+	r.stopMu.Lock()
+	select {
+	case <-r.stopCleanup:
+	default:
+		close(r.stopCleanup)
+	}
+	r.stopMu.Unlock()
 	if r.server != nil {
 		shutdownCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()

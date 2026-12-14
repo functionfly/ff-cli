@@ -3,6 +3,7 @@ package commands
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -17,23 +18,33 @@ import (
 
 	"github.com/charmbracelet/huh"
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/tui"
 )
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
 
 // authServer is a reusable local HTTP server for OAuth callback handling.
+// It tracks the CSRF `state` value issued in runBrowserOAuth and validates
+// that the auth site echoes it back on the redirect. See handleCallback.
 type authServer struct {
-	listener net.Listener
-	mux      *http.ServeMux
-	server   *http.Server
-	tokenCh  chan string
-	errCh    chan error
+	listener     net.Listener
+	mux          *http.ServeMux
+	server       *http.Server
+	tokenCh      chan string
+	errCh        chan error
+	expectedCSRF string // populated by SetState before the redirect
 }
+
+// SetState records the CSRF state value the auth site must echo back on
+// the callback. Must be called before the browser is redirected.
+func (as *authServer) SetState(state string) { as.expectedCSRF = state }
 
 // newAuthServer creates a local TCP listener and starts an HTTP server that
 // receives the auth token directly in the callback query string. The auth
-// site redirects the browser to the callback with ?token=... once the user
-// completes the OAuth dance; no separate token-exchange round-trip is needed.
+// site redirects the browser to the callback with ?token=...&state=... once
+// the user completes the OAuth dance; no separate token-exchange round-trip
+// is needed. State is validated against the value set by SetState.
 func newAuthServer() (*authServer, error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -73,6 +84,25 @@ func (as *authServer) handleCallback(w http.ResponseWriter, r *http.Request) {
 	if errMsg := r.URL.Query().Get("error"); errMsg != "" {
 		http.Error(w, "Authorization failed: "+errMsg, http.StatusBadRequest)
 		as.errCh <- fmt.Errorf("authorization failed: %s", errMsg)
+		return
+	}
+
+	// CSRF protection: every callback must echo the state we generated.
+	// We use constant-time comparison to avoid leaking the expected value.
+	gotState := r.URL.Query().Get("state")
+	if as.expectedCSRF == "" {
+		http.Error(w, "Authorization failed: callback received before CSRF state was configured", http.StatusBadRequest)
+		as.errCh <- fmt.Errorf("authorization failed: callback arrived without an established CSRF state")
+		return
+	}
+	if gotState == "" {
+		http.Error(w, "Authorization failed: missing state parameter (possible CSRF)", http.StatusBadRequest)
+		as.errCh <- fmt.Errorf("authorization failed: missing state parameter (possible CSRF)")
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(gotState), []byte(as.expectedCSRF)) != 1 {
+		http.Error(w, "Authorization failed: state mismatch (possible CSRF)", http.StatusBadRequest)
+		as.errCh <- fmt.Errorf("authorization failed: state mismatch (possible CSRF)")
 		return
 	}
 
@@ -192,6 +222,19 @@ func NewLoginCmd() *cobra.Command {
 // validated and saved; otherwise the OAuth URL is printed and the user is
 // expected to complete the flow manually.
 func runLogin(provider string, noBrowser bool, nonInteractive bool, tokenFlag string) error {
+	// --no-input: only allow token-based login (env or flag). Anything
+	// that would normally prompt the user fails with ErrNoInput so CI
+	// callers get a deterministic, machine-readable error.
+	if NoInputMode {
+		if tokenFlag == "" {
+			tokenFlag = os.Getenv("FF_TOKEN")
+		}
+		if tokenFlag == "" {
+			return ErrNoInput
+		}
+		return completeManualToken(provider, tokenFlag)
+	}
+
 	// Token env / flag short-circuit (works in both interactive and non-interactive).
 	// Run this BEFORE the non-interactive env-var check so a --token flag
 	// is honoured even when FF_TOKEN is not set in the environment.
@@ -232,6 +275,9 @@ func runLogin(provider string, noBrowser bool, nonInteractive bool, tokenFlag st
 
 // promptAuthChoice renders the clack-style authentication card and returns the user's selection.
 func promptAuthChoice() (string, error) {
+	if NoInputMode {
+		return "", ErrNoInput
+	}
 	authSite := resolveAuthSiteURL()
 	var choice string
 	form := huh.NewForm(
@@ -258,6 +304,9 @@ func promptAuthChoice() (string, error) {
 
 // promptToken renders a masked input for a CLI access token and returns the value.
 func promptToken() (string, error) {
+	if NoInputMode {
+		return "", ErrNoInput
+	}
 	authSite := resolveAuthSiteURL()
 	var token string
 	form := huh.NewForm(
@@ -276,13 +325,39 @@ func promptToken() (string, error) {
 	return strings.TrimSpace(token), nil
 }
 
-// loginTheme returns the huh theme to use for the login form, honouring
+// loginTheme returns the cyberpunk huh theme for login forms, honouring
 // the NO_COLOR / FF_NO_COLOR / TERM=dumb conventions.
 func loginTheme() *huh.Theme {
 	if !IsColorTerminal() {
 		return huh.ThemeBase()
 	}
-	return huh.ThemeCharm()
+	return cyberpunkTheme()
+}
+
+// cyberpunkTheme builds a huh theme from the shared neon palette: matrix
+// green selections, hot-pink cursors, cyan descriptions.
+func cyberpunkTheme() *huh.Theme {
+	t := huh.ThemeBase()
+
+	t.Focused.Base = t.Focused.Base.Foreground(tui.ColorText)
+	t.Focused.Title = t.Focused.Title.Foreground(tui.ColorNeon).Bold(true)
+	t.Focused.Description = t.Focused.Description.Foreground(tui.ColorDim)
+	t.Focused.SelectSelector = t.Focused.SelectSelector.Foreground(tui.ColorMagenta).Bold(true)
+	t.Focused.Option = t.Focused.Option.Foreground(tui.ColorText)
+	t.Focused.NextIndicator = t.Focused.NextIndicator.Foreground(tui.ColorMagenta)
+	t.Focused.PrevIndicator = t.Focused.PrevIndicator.Foreground(tui.ColorMagenta)
+	t.Focused.MultiSelectSelector = t.Focused.MultiSelectSelector.Foreground(tui.ColorMagenta).Bold(true)
+	t.Focused.SelectedOption = t.Focused.SelectedOption.Foreground(tui.ColorNeon).Bold(true)
+	t.Focused.UnselectedOption = t.Focused.UnselectedOption.Foreground(tui.ColorDim)
+	t.Focused.TextInput.Cursor = t.Focused.TextInput.Cursor.Foreground(tui.ColorMagenta)
+	t.Focused.TextInput.Placeholder = t.Focused.TextInput.Placeholder.Foreground(tui.ColorFaint)
+	t.Focused.TextInput.Prompt = t.Focused.TextInput.Prompt.Foreground(tui.ColorNeon)
+	t.Focused.NoteTitle = t.Focused.NoteTitle.Foreground(tui.ColorNeon).Bold(true)
+
+	t.Group.Title = t.Group.Title.Foreground(tui.ColorDim)
+	t.Group.Description = t.Group.Description.Foreground(tui.ColorDim)
+
+	return t
 }
 
 // minAccessTokenLen is the minimum plausible CLI access token length. Most
@@ -367,8 +442,10 @@ func runBrowserOAuth(provider string, noBrowser bool) error {
 	defer authSrv.Close()
 
 	state := generateState()
+	authSrv.SetState(state)
 	// Embed the state in the redirect_uri's query string so the auth site
-	// preserves it on the way back; the callback handler validates it.
+	// preserves it on the way back; the callback handler validates it via
+	// constant-time compare in handleCallback.
 	callbackURL := fmt.Sprintf("http://127.0.0.1:%d/callback?state=%s", authSrv.Port(), url.QueryEscape(state))
 
 	authURL, err := getOAuthURLFromAPI(baseURL, provider, callbackURL)
@@ -392,16 +469,11 @@ func runBrowserOAuth(provider string, noBrowser bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
+	// State validation happens inside handleCallback before the token is
+	// forwarded to tokenCh; any CSRF mismatch surfaces as an error here.
 	token, err := authSrv.WaitForCallback(ctx)
 	if err != nil {
 		return err
-	}
-	if state != "" && !callbackMatchedState(token) {
-		// We only get here if the auth site forwarded the redirect_uri verbatim
-		// but the state embedded in it didn't survive. Surface that as a
-		// distinct error so users know it's a server-side issue, not a
-		// auth-flow failure.
-		_ = state // state is informational here; we couldn't actually cross-check it
 	}
 
 	var userResp struct {
@@ -437,25 +509,38 @@ func runBrowserOAuth(provider string, noBrowser bool) error {
 	return nil
 }
 
-// callbackMatchedState is a placeholder hook for future cross-checking of an
-// in-callback state param against the value we embedded in the redirect_uri.
-// The FunctionFly auth site currently does not echo it back, so this always
-// returns true; the parameter exists so we can tighten CSRF protection later
-// without rewriting the callback wiring.
-func callbackMatchedState(_ string) bool { return true }
+// joinNonEmpty prefixes v with label when v is not empty.
+func joinNonEmpty(label, v string) string {
+	if v == "" {
+		return ""
+	}
+	return tui.Dim(label) + tui.Text(v)
+}
+
+// nonEmpty filters out empty strings.
+func nonEmpty(strs []string) []string {
+	out := make([]string, 0, len(strs))
+	for _, s := range strs {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
 
 func printLoginSuccess(username, email, provider string, expiresAt time.Time) {
 	if username == "" {
 		username = "unknown"
 	}
 	daysLeft := int(time.Until(expiresAt).Hours() / 24)
-	fmt.Printf("\n✅ Logged in as %s\n", username)
-	if email != "" {
-		fmt.Printf("   Email:    %s\n", email)
-	}
-	fmt.Printf("   Provider: %s\n", provider)
-	fmt.Printf("   Session:  expires in %d days\n", daysLeft)
-	fmt.Printf("\nYour namespace: fx://%s/*\n", username)
+	fmt.Println()
+	fmt.Println(tui.Box("ACCESS GRANTED", strings.Join(nonEmpty([]string{
+		tui.Neon("operator:  ") + tui.Text(username),
+		joinNonEmpty("email:     ", email),
+		tui.Dim("provider:  ") + tui.Text(provider),
+		tui.Dim("session:   ") + tui.Cyan(fmt.Sprintf("%dd remaining", daysLeft)),
+		tui.Dim("namespace: ") + tui.Magenta("fx://"+username+"/*"),
+	}), "\n")))
 }
 
 // getOAuthURLFromAPI calls GET /auth/oauth/url?provider=...&redirect_uri=...

@@ -166,16 +166,16 @@ func FormatJSONC(input string, indent string) (string, error) {
 			buf.WriteByte(ch)
 			buf.WriteString("\n")
 			level++
-			buf.WriteString(indent)
+			buf.WriteString(strings.Repeat(indent, level))
 		case '}', ']':
 			buf.WriteString("\n")
 			level--
-			buf.WriteString(indent)
+			buf.WriteString(strings.Repeat(indent, level))
 			buf.WriteByte(ch)
 		case ',':
 			buf.WriteByte(ch)
 			buf.WriteString("\n")
-			buf.WriteString(indent)
+			buf.WriteString(strings.Repeat(indent, level))
 		case ':':
 			buf.WriteString(": ")
 		default:

@@ -268,8 +268,8 @@ func TestGetOAuthURLFromAPI_OmitsRedirectWhenEmpty(t *testing.T) {
 }
 
 // TestAuthServer_DeliversToken covers the happy path of the local callback
-// server: a ?token=... hit resolves the WaitForCallback promise with the
-// token, with no separate exchange call.
+// server: a ?token=...&state=... hit resolves the WaitForCallback promise
+// with the token, with no separate exchange call.
 func TestAuthServer_DeliversToken(t *testing.T) {
 	srv, err := newAuthServer()
 	if err != nil {
@@ -277,11 +277,12 @@ func TestAuthServer_DeliversToken(t *testing.T) {
 	}
 	defer srv.Close()
 
+	srv.SetState("test-state-123")
 	callbackURL := fmt.Sprintf("http://127.0.0.1:%d/callback", srv.Port())
 
 	go func() {
 		// Simulate the auth site redirecting the browser to the callback.
-		resp, err := http.Get(callbackURL + "?token=ff_test_token_value")
+		resp, err := http.Get(callbackURL + "?token=ff_test_token_value&state=test-state-123")
 		if err != nil {
 			t.Errorf("callback GET: %v", err)
 			return
@@ -298,6 +299,44 @@ func TestAuthServer_DeliversToken(t *testing.T) {
 	}
 	if tok != "ff_test_token_value" {
 		t.Errorf("token = %q, want ff_test_token_value", tok)
+	}
+}
+
+// TestAuthServer_RejectsMissingState ensures callbacks without the echoed
+// CSRF state are rejected — guards against the auth site silently dropping
+// the state parameter.
+func TestAuthServer_RejectsMissingState(t *testing.T) {
+	srv, err := newAuthServer()
+	if err != nil {
+		t.Fatalf("newAuthServer: %v", err)
+	}
+	defer srv.Close()
+	srv.SetState("expected-state")
+
+	go http.Get(fmt.Sprintf("http://127.0.0.1:%d/callback?token=t", srv.Port()))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := srv.WaitForCallback(ctx); err == nil {
+		t.Fatal("expected CSRF error when state is missing")
+	}
+}
+
+// TestAuthServer_RejectsStateMismatch ensures a tampered state is rejected.
+func TestAuthServer_RejectsStateMismatch(t *testing.T) {
+	srv, err := newAuthServer()
+	if err != nil {
+		t.Fatalf("newAuthServer: %v", err)
+	}
+	defer srv.Close()
+	srv.SetState("good-state")
+
+	go http.Get(fmt.Sprintf("http://127.0.0.1:%d/callback?token=t&state=bad-state", srv.Port()))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := srv.WaitForCallback(ctx); err == nil {
+		t.Fatal("expected CSRF error when state mismatches")
 	}
 }
 

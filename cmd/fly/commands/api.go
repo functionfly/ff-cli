@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -82,17 +83,14 @@ func NewAPIClientWithToken(token string) *APIClient {
 }
 
 func (c *APIClient) sanitizeBaseURL() error {
-	u, err := url.Parse(c.BaseURL)
+	// The bearer token rides on every request, so a plain-HTTP base URL for
+	// a non-loopback host would put the session on the wire in cleartext.
+	// requireSecureTransport refuses that; only loopback may use HTTP.
+	base, err := sanitizeAPIBaseURL(c.BaseURL)
 	if err != nil {
-		return fmt.Errorf("invalid API base URL %q: %w", c.BaseURL, err)
+		return err
 	}
-	if u.Scheme != "https" && u.Scheme != "http" {
-		return fmt.Errorf("API base URL must use http or https: %s", c.BaseURL)
-	}
-	if u.Host == "" {
-		return fmt.Errorf("API base URL missing host: %s", c.BaseURL)
-	}
-	c.BaseURL = strings.TrimRight(u.String(), "/")
+	c.BaseURL = base
 	return nil
 }
 
@@ -113,11 +111,24 @@ func (c *APIClient) joinPath(path string) (string, error) {
 }
 
 func (c *APIClient) Get(path string, out interface{}) error {
+	return c.GetContext(context.Background(), path, out)
+}
+
+// GetContext is Get with a context.
+//
+// The context is not decoration: it is what makes an in-flight request
+// CANCELLABLE. `ff health --watch` polls in a loop and must stop on
+// SIGINT. Without the context, a request against an unresponsive endpoint
+// keeps the loop inside its fetch — the signal is delivered, the context is
+// cancelled, and nothing observes the cancellation until the request
+// finishes and the retry backoff expires. The user sees a process that
+// ignores Ctrl+C.
+func (c *APIClient) GetContext(ctx context.Context, path string, out interface{}) error {
 	fullURL, err := c.joinPath(path)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("GET", fullURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
 	if err != nil {
 		return err
 	}
@@ -198,13 +209,30 @@ func (c *APIClient) do(req *http.Request, out interface{}) error {
 
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
+		// The retry backoff is interruptible. A plain time.Sleep would keep
+		// a cancelled command alive for the whole backoff, which is long
+		// enough for an operator to conclude the process is hung.
 		if attempt > 0 {
 			delay := time.Duration(attempt) * 500 * time.Millisecond
-			time.Sleep(delay)
+			timer := time.NewTimer(delay)
+			select {
+			case <-req.Context().Done():
+				timer.Stop()
+				return req.Context().Err()
+			case <-timer.C:
+			}
+		}
+
+		// A cancelled request is not retried: the caller asked to stop.
+		if err := req.Context().Err(); err != nil {
+			return err
 		}
 
 		resp, err := c.client.Do(cloneRequest(req))
 		if err != nil {
+			if ctxErr := req.Context().Err(); ctxErr != nil {
+				return ctxErr
+			}
 			lastErr = fmt.Errorf("network error: %w\n   → Check your internet connection", err)
 			continue
 		}
@@ -331,6 +359,56 @@ func (c *APIClient) GetApp(name string) (*App, error) {
 		}
 	}
 	return nil, fmt.Errorf("app not found: %s", name)
+}
+
+// Function is the subset of GET /v1/functions/{author}/{name} that the CLI
+// needs. Field names mirror the backend's ToInfoWithRating payload
+// (internal/storage/registry/helpers.go) — `id` is the function UUID that
+// trust, logs and version-scoped routes key on.
+type Function struct {
+	ID        string `json:"id"`
+	Author    string `json:"author"`
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Verified  bool   `json:"verified"`
+	TrustTier string `json:"trust_tier"`
+}
+
+// GetFunction resolves a registry function's UUID from its author/name via
+// GET /v1/functions/{author}/{name}.
+//
+// This is NOT the same as GetApp: functions live in the registry
+// (/v1/functions/*) while apps live in the platform app registry (/v1/apps).
+// Trust, log and version-scoped backend routes are keyed on the function UUID,
+// so callers must resolve through this method rather than GetApp.
+func (c *APIClient) GetFunction(author, name string) (*Function, error) {
+	if author == "" || name == "" {
+		return nil, fmt.Errorf("author and name are required")
+	}
+	var fn Function
+	path := fmt.Sprintf("/v1/functions/%s/%s", url.PathEscape(author), url.PathEscape(name))
+	if err := c.Get(path, &fn); err != nil {
+		return nil, err
+	}
+	if fn.ID == "" {
+		return nil, fmt.Errorf("function %s/%s resolved without an id", author, name)
+	}
+	if fn.Author == "" {
+		fn.Author = author
+	}
+	if fn.Name == "" {
+		fn.Name = name
+	}
+	return &fn, nil
+}
+
+// GetFunctionID is a convenience wrapper returning just the UUID.
+func (c *APIClient) GetFunctionID(author, name string) (string, error) {
+	fn, err := c.GetFunction(author, name)
+	if err != nil {
+		return "", err
+	}
+	return fn.ID, nil
 }
 
 // CreateBackend creates a backend for an app via POST /v1/apps/{appId}/backends.

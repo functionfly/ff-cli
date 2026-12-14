@@ -448,7 +448,10 @@ func publishSingleFunction(dir string, dryRun bool, conflictStrategy string, cli
 	}
 
 	var resp batchPublishResponse
-	publishPath := fmt.Sprintf("/v1/functions/publish?conflict_strategy=%s", conflictStrategy)
+	// Publish lives in the REGISTRY namespace: POST /v1/registry/publish.
+	// The previous path, /v1/functions/publish, does not exist on the
+	// platform — every batch publish 404s.
+	publishPath := fmt.Sprintf("/v1/registry/publish?conflict_strategy=%s", conflictStrategy)
 	if err := client.Post(publishPath, reqBody, &resp); err != nil {
 		result.Status = "failed"
 		result.Error = fmt.Sprintf("publish failed: %v", err)

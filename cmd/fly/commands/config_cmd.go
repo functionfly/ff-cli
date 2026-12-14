@@ -143,8 +143,8 @@ func runConfigSet(cmd *cobra.Command, args []string) error {
 		return NewCLIError(err, ExitCodeConfigError, fmt.Sprintf("could not save config: %v", err))
 	}
 
-	fmt.Printf("Set %d value(s) in %s\n", setCount, cfg.API.URL)
 	path, _ := ConfigPath()
+	fmt.Printf("Set %d value(s) in %s\n", setCount, path)
 	fmt.Printf("Config file: %s\n", path)
 	return nil
 }

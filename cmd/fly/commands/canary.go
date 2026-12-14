@@ -50,6 +50,8 @@ func NewCanaryCmd() *cobra.Command {
 		newCanaryRollbackCmd(),
 		newCanaryCancelCmd(),
 		newCanaryHistoryCmd(),
+		newCanaryPauseCmd(),
+		newCanaryResumeCmd(),
 	)
 	return cmd
 }
@@ -95,7 +97,7 @@ func newCanaryStartCmd() *cobra.Command {
 				"promote_window":    promoteWindow,
 			}
 			var canary CanaryConfig
-			path := fmt.Sprintf("/v1/registry/functions/%s/%s/canary", author, name)
+			path := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
 			if err := client.Post(path, req, &canary); err != nil {
 				return fmt.Errorf("could not start canary: %w", err)
 			}
@@ -136,7 +138,7 @@ func newCanaryStatusCmd() *cobra.Command {
 				return err
 			}
 			var canary CanaryConfig
-			path := fmt.Sprintf("/v1/registry/functions/%s/%s/canary", author, name)
+			path := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
 			if err := client.Get(path, &canary); err != nil {
 				return fmt.Errorf("could not get canary status: %w", err)
 			}
@@ -176,7 +178,7 @@ func newCanaryPromoteCmd() *cobra.Command {
 			}
 			if full {
 				var canary CanaryConfig
-				path := fmt.Sprintf("/v1/registry/functions/%s/%s/canary/promote", author, name)
+				path := fmt.Sprintf("/v1/functions/%s/%s/canary/promote", author, name)
 				if err := client.Post(path, map[string]interface{}{}, &canary); err != nil {
 					return fmt.Errorf("could not promote canary: %w", err)
 				}
@@ -192,7 +194,7 @@ func newCanaryPromoteCmd() *cobra.Command {
 			}
 			req := map[string]interface{}{"traffic_percent": percent}
 			var canary CanaryConfig
-			path := fmt.Sprintf("/v1/registry/functions/%s/%s/canary", author, name)
+			path := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
 			if err := client.Patch(path, req, &canary); err != nil {
 				return fmt.Errorf("could not update canary: %w", err)
 			}
@@ -229,7 +231,7 @@ func newCanaryRollbackCmd() *cobra.Command {
 				return err
 			}
 			var canary CanaryConfig
-			path := fmt.Sprintf("/v1/registry/functions/%s/%s/canary/rollback", author, name)
+			path := fmt.Sprintf("/v1/functions/%s/%s/canary/rollback", author, name)
 			if err := client.Post(path, map[string]interface{}{}, &canary); err != nil {
 				return fmt.Errorf("could not roll back canary: %w", err)
 			}
@@ -270,7 +272,7 @@ func newCanaryCancelCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			path := fmt.Sprintf("/v1/registry/functions/%s/%s/canary", author, name)
+			path := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
 			if err := client.Delete(path, nil); err != nil {
 				return fmt.Errorf("could not cancel canary: %w", err)
 			}
@@ -301,7 +303,7 @@ func newCanaryHistoryCmd() *cobra.Command {
 				return err
 			}
 			var history CanaryHistory
-			path := fmt.Sprintf("/v1/registry/functions/%s/%s/canary/history", author, name)
+			path := fmt.Sprintf("/v1/functions/%s/%s/canary/history", author, name)
 			if err := client.Get(path, &history); err != nil {
 				return fmt.Errorf("could not get canary history: %w", err)
 			}
@@ -331,8 +333,128 @@ func newCanaryHistoryCmd() *cobra.Command {
 	return cmd
 }
 
-// ── helpers ──────────────────────────────────────────────────────────────────
+// ── pause ────────────────────────────────────────────────────────────────────
 
+func newCanaryPauseCmd() *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "pause [author/name]",
+		Short: "Pause an active canary deployment",
+		Long: `Pause an in-progress canary so that 100% of traffic is routed back to the
+stable version while you investigate.
+
+The backend models a paused canary as traffic_percent = 0 — there is no
+separate paused flag — so the prior percentage is printed along with the exact
+'ff canary resume --traffic <n>' command that restores it.`,
+		Example: "  ff canary pause\n  ff canary pause alice/my-fn",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			author, name, err := resolveAuthorName(args)
+			if err != nil {
+				return err
+			}
+			client, err := NewAPIClient()
+			if err != nil {
+				return err
+			}
+			// Show current canary status before pausing.
+			var current CanaryConfig
+			statusPath := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
+			if err := client.Get(statusPath, &current); err != nil {
+				return fmt.Errorf("could not get canary status: %w", err)
+			}
+			if !asJSON && !WantJSON() {
+				fmt.Printf("Canary for %s/%s (before pause)\n\n", author, name)
+				printCanaryStatus(&current)
+				fmt.Println()
+			}
+			// There is no /canary/pause route on the backend. Traffic is
+			// controlled by PATCH /canary {traffic_percent}, so pausing
+			// means zeroing the canary share. The prior percentage is
+			// echoed back so the operator can restore it.
+			previousTraffic := current.TrafficPercent
+			var canary CanaryConfig
+			path := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
+			if err := client.Patch(path, map[string]interface{}{"traffic_percent": 0}, &canary); err != nil {
+				return fmt.Errorf("could not pause canary: %w", err)
+			}
+			if asJSON || WantJSON() {
+				printJSON(canary)
+				return nil
+			}
+			fmt.Printf("⏸️  Canary paused for %s/%s\n", author, name)
+			fmt.Printf("  Traffic split : 0%% canary / 100%% stable (was %d%% canary)\n", previousTraffic)
+			fmt.Printf("  Resume with   : ff canary resume --traffic %d\n", previousTraffic)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON")
+	return cmd
+}
+
+// ── resume ───────────────────────────────────────────────────────────────────
+
+func newCanaryResumeCmd() *cobra.Command {
+	var asJSON bool
+	var traffic int
+	cmd := &cobra.Command{
+		Use:   "resume [author/name]",
+		Short: "Resume a paused canary deployment",
+		Long: `Resume a paused canary deployment by restoring traffic to the canary.
+
+The backend models "paused" as a canary whose traffic_percent is 0 — there is
+no separate paused flag to read back — so the target percentage must be given
+explicitly. 'ff canary pause' prints the exact command to run.
+
+Use 'ff canary set --traffic <n>' if you only want to change the split without
+the pause/resume framing.`,
+		Example: "  ff canary resume --traffic 10\n  ff canary resume alice/my-fn --traffic 25",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			author, name, err := resolveAuthorName(args)
+			if err != nil {
+				return err
+			}
+			if traffic <= 0 || traffic > 100 {
+				return fmt.Errorf("--traffic must be between 1 and 100 (a paused canary has 0%% traffic)\n   → Run 'ff canary pause' to see the percentage to restore")
+			}
+			resumeTraffic := traffic
+			client, err := NewAPIClient()
+			if err != nil {
+				return err
+			}
+			// Show current canary status before resuming.
+			var current CanaryConfig
+			statusPath := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
+			if err := client.Get(statusPath, &current); err != nil {
+				return fmt.Errorf("could not get canary status: %w", err)
+			}
+			if !asJSON && !WantJSON() {
+				fmt.Printf("Canary for %s/%s (before resume)\n\n", author, name)
+				printCanaryStatus(&current)
+				fmt.Println()
+			}
+			var canary CanaryConfig
+			path := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
+			if err := client.Patch(path, map[string]interface{}{"traffic_percent": resumeTraffic}, &canary); err != nil {
+				return fmt.Errorf("could not resume canary: %w", err)
+			}
+			if asJSON || WantJSON() {
+				printJSON(canary)
+				return nil
+			}
+			fmt.Printf("▶️  Canary resumed for %s/%s\n", author, name)
+			fmt.Printf("  Traffic split : %d%% canary / %d%% stable\n", canary.TrafficPercent, 100-canary.TrafficPercent)
+			if canary.TrafficPercent >= 100 {
+				fmt.Printf("  Rollout complete — consider 'ff canary promote' to finish.\n")
+			}
+			return nil
+		},
+	}
+	cmd.Flags().IntVar(&traffic, "traffic", 0, "Traffic percentage to route to the canary (1-100)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON")
+	return cmd
+}
 func printCanaryStatus(c *CanaryConfig) {
 	statusIcon := "🐤"
 	if c.Status == "promoted" {

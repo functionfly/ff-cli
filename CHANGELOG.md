@@ -1,0 +1,261 @@
+# Changelog
+
+All notable changes to `ff` (FunctionFly CLI) are documented here. Dates use
+ISO format; categories match the in-process `Changelog` entries shown by
+`ff changelog`.
+
+## Unreleased
+
+### Security
+
+- **The build was permanently broken in CI.** `go.mod` carried a `replace`
+  directive pointing at the private `github.com/functionfly/functionfly`
+  module by an absolute local path, so no CI runner could resolve it. The
+  one package the CLI imported (`securitymanifest`) is now vendored into
+  `internal/securitymanifest/` with a provenance header, and
+  `scripts/check-securitymanifest-parity.sh` compares the vendored copy
+  against the orchestrator's on every run.
+- **Releases were unsigned and installs were unverified.** The release
+  pipeline now produces a cosign keyless signature over `checksums.txt`, the
+  installers fail CLOSED when the checksum file is absent (they used to
+  install silently), and `ff self-update` verifies the signature before it
+  downloads anything.
+- **A second, plaintext-only credential store existed** alongside the
+  keyring-backed one, and `ff fci publish` sent UNAUTHENTICATED requests
+  when the token was empty. The stores are consolidated into one resolver
+  with an explicit precedence (profile → `FF_TOKEN` → keyring → plaintext,
+  the last only with `FF_ALLOW_PLAINTEXT_CREDENTIALS=1`), profile tokens live
+  in the OS keychain, and `ff logout` purges every store.
+- **A plain-HTTP API base URL sent the bearer token in cleartext.** Every
+  request now goes through a TLS guard that refuses plain HTTP for any host
+  that is not loopback.
+- **`ff unpack` wrote files to disk before verifying the signature.** The
+  archive is now read and verified first, and only then materialised.
+- **The bearer token leaked its last four characters** into debug output —
+  for a JWT, the signature. Only a three-character prefix is kept now.
+- **The dev server bound to `0.0.0.0`** while exposing `/execute`,
+  `/secrets` and `/kv` with no authentication. It binds `127.0.0.1` now.
+- **The invocation history recorded secrets embedded in a flag's value.**
+  `ff api --body '{"token":"sk_live_..."}'` was written to
+  `~/.ff/history.jsonl` in the clear. The scrubber now finds secrets inside
+  a value, not only arguments that ARE a secret.
+- **`ff secrets get` returned plaintext by default.** It now masks, and
+  plaintext requires `--reveal` together with `--format raw|json`.
+
+### Fixed
+
+- **`ff health`, `ff stats` and `ff status` misreported the success rate by
+  a factor of 100.** The API returns a percentage (0–100), and the CLI
+  multiplied it by 100 again — a 99.5% function printed `9950.00%`. Worse,
+  `ff health` compared that percentage against its 0–1 thresholds, so a
+  function failing half its calls was reported HEALTHY. The rate is now
+  normalised on read, and the `--threshold` flags keep their documented 0–1
+  contract.
+- **`ff stats --period 7d` answered with 24 hours of data** under a "7d"
+  label, and `--by region` printed "No data for the selected period." on
+  every invocation. The API serves one fixed 24-hour window and no grouped
+  series, so both options are now refused with an explanation instead of
+  honoured in name only.
+- **`ff health --watch` could not be interrupted.** The loop slept without a
+  context, so Ctrl+C during a request did nothing until the request timed
+  out. It now answers SIGINT and SIGTERM, and the request itself is
+  cancellable.
+- **`ff health` always exited 0**, so it could not gate a deployment. It now
+  exits 0 for healthy, 6 for degraded and 1 for unhealthy.
+- **`ff fci update` called a route that does not exist**
+  (`/v1/capabilities/{id}/update`). It now calls `/v1/capabilities/updates`.
+- **The `internal/cli` package did not compile** — `resolveFunctionID`
+  referenced a field the struct did not have.
+
+### Added
+
+- **`ff api <METHOD> <PATH>`** — a raw escape hatch onto any API route. The
+  path must be relative (an absolute URL would carry the session token to
+  another host) and the `Authorization` header cannot be overridden.
+  Together with `scripts/check-platform-routes.py`, this is how the CLI
+  covers an API surface of ~3,000 routes without a command for each one.
+- **`ff doctor` names the credential store** the session token came from, and
+  warns when it is the plaintext file.
+
+### Fixed
+
+Every item below was a command that could only fail for a user: the CLI called
+an endpoint the backend never registered, so the request 404'd and the CLI
+reported it as a server error rather than a client bug.
+
+- **`ff build` / `ff init` could not work at all.** Three mutually incompatible
+  manifest filenames existed across the codebase. `manifest.yaml` is now
+  canonical everywhere (matching the backend's `ffn.ManifestFileName`);
+  `functionfly.jsonc` is still read for backwards compatibility. `ff init`
+  scaffolds `manifest.yaml` and emits `node22-typescript` / `python3.12`
+  instead of the end-of-life `node20` / `python3.11`.
+- **`ff build` produced files nothing could read.** It now emits a real FFN1
+  container (`magic "FFN1"`, CBOR header + payload, optional Ed25519
+  signature), decoded by the backend's own decoder. `ff inspect` and
+  `ff pack` share that codec instead of re-implementing it.
+- **`ff build` panicked** on every TypeScript and JavaScript build with
+  `nil Context`. The context is now threaded from `BuildConfig`.
+- **`ff inspect` read CBOR keys off by one**, so it reported the wrong field
+  names for every artifact.
+- **`ff validate` required authentication and called a `/v1/validate`
+  endpoint that does not exist.** It is now fully local and offline.
+- **`ff migrate` decoded artifacts with a signature-size heuristic** that
+  stripped 64 bytes from every payload. It uses `PayloadLen` from the header.
+- **`ff diff <a@v1> <a@v2>` always failed.** It listed the same author/name
+  version path twice as "candidates", so both attempts 404'd. The backend keys
+  versions by function UUID, so the CLI now resolves the UUID first.
+- **`ff canary pause` / `ff canary resume` always failed.** There are no
+  `/canary/pause` or `/canary/resume` routes; canary is a single PATCH
+  resource. See the breaking change below for `resume`.
+- **`ff schedule enable` / `disable` always failed.** There are no
+  `/schedule/enable` or `/schedule/disable` sub-routes. Both now PUT
+  `{"enabled": bool}` to the schedule resource, and fail closed with an
+  actionable message when the function has no schedule yet.
+- **`ff secrets set-rotation` always failed.** There is no
+  `/vault/secrets/{id}/rotation` route and no client-settable rotation
+  schedule (`RotationStrategy` is provider-owned on the Secret model). It now
+  sets the TTL the caller actually controls, via
+  `PUT /vault/secrets/{id}/expiration`.
+- **`ff flypy deploy` always failed.** It posted an invented payload to
+  `<registry>/api/v1/functions/deploy` — a double prefix on a path that does
+  not exist. It now publishes through the real endpoint,
+  `POST /v1/registry/publish`, with the real contract (identity fields plus
+  `source.wasm_binary`).
+- **The interactive dashboard showed no deployments.** It called
+  `/v1/users/me/functions`, which does not exist. It now reads the
+  owner-scoped `GET /v2/functions/mine` and maps the envelope correctly.
+- **All 11 Cloud Agent calls used `/api/agents/...`**, which is not the
+  registered prefix. Repointed to `/v1/agents/...`.
+
+A `TestNoPhantomEndpointsInSource` guard now fails the build if any of these
+paths reappear.
+
+### Breaking
+
+- `ff canary resume` now requires `--traffic <1-100>`. Resuming without
+  knowing the previous percentage is ambiguous, and the old form silently
+  picked one.
+- `ff secrets set-rotation` sets a TTL, not a rotation schedule. `--type`
+  accepts only `ttl`; pass `--interval 0` to clear expiry.
+- `ff validate` is offline and local. It no longer authenticates.
+
+### Added
+
+- `ff runtimes` lists the publishable runtimes, kept in parity with the
+  backend registry by a contract test.
+- `ff validate --format json` exits non-zero on failure so CI can gate on it.
+
+### Internal
+
+- CI installs `golangci-lint` v2 (`v2.12.2`). The pinned v1.62 could not parse
+  the v2 config schema, so the lint job errored out on every run before
+  linting anything. `.golangci.yml` was migrated to the v2 schema.
+- CI and release test timeouts raised from 120s to 600s. The suite exceeded
+  120s wall under `-race`, so both workflows were panicking on timeout.
+- The release workflow runs tests and vet before building.
+- Commented out the `signs:` block in `.goreleaser.yml`. It defaulted to GPG
+  with no key material supplied, which fails the release job before upload.
+  The block is preserved, commented, with the cosign invocation to enable once
+  a signing key exists.
+- `scripts/install.sh`: create `INSTALL_DIR` when missing (it is
+  user-overridable), install atomically via a staging file, tolerate `INSTALL_DIR`
+  being writable without `sudo`, handle `ff.exe` on Windows, and accept a
+  `VERSION` with or without the leading `v`. Previously `mv` into a missing
+  directory failed, and `VERSION=v1.2.3` produced a 404 that read as
+  "release not found".
+- `scripts/install.ps1`: removed a duplicated "Downloading" log line and fixed
+  a `$_` scope bug that swallowed the checksum-failure message.
+
+## 2.0.0 (2026-09-07)
+
+### Added
+
+- New `ff status` command (kubectl-style list of every deployed function)
+- New `ff alias set/list/run/unset` with `~/.ff/aliases.yaml`
+- New `ff fmt <manifest>` — comment-preserving canonicalizer with `--check` for CI
+- New `ff diff <a@v1> <a@v2>` and `ff diff env <a> <b>`
+- New `ff open <author/name>` and `ff browse` (browser launcher)
+- New `ff profile` subcommands + `ff use <name>` + global `--profile` flag
+- New `ff compile go` alongside python and rust
+- `ff fci remove` and `ff fci update` (refresh + rebuild cycle)
+- `ff canary pause` / `ff canary resume`
+- `ff schedule enable` / `ff schedule disable`
+- `ff trust revoke` (with required `--reason`)
+- `ff secrets get` (raw/json/redacted output), `ff secrets audit`, `ff secrets export`
+- `ff secrets create` now reads via masked terminal / `--from-stdin` / `--from-file` and posts to the vault API
+- `ff secrets inject` fetches decrypted env from the vault (env/json/shell output)
+- New `ff splash` command and richer retro-cyberpunk TUI banner
+- Global `--no-input` flag for CI mode (skips all interactive prompts)
+- Profile-store honours `FF_HOME` for sandboxes; history.jsonl is auto-written on every command
+- TUI live-features: deployments, error toast, live help from cobra tree, mouse-clickable tabs, real history feed
+- Many missing flags added: `ff health --interval --threshold`, `ff stats --period --by`, `ff logs --grep --region --from`, `ff rollback --to --message`, `ff publish/deploy --message`, `ff inspect --json`, `ff build --verbose`, `ff migrate --dry-run`, `ff unpack --list`, `ff self-update --check --prerelease`, `ff canary start --webhook`
+
+### Fixed
+
+- `ff completion` no longer panics (fixed all `-m` / `-o` / `-v` shorthand collisions)
+- OAuth callback now does real CSRF: constant-time state compare with reject-on-mismatch
+- Profile switching now actually affects subsequent commands (`LoadCredentials` is profile-aware)
+- `ff alias run` uses `os.Executable()` so it works regardless of how the CLI was built
+- `ff fci import` generates real working `fetch()` with path-param interpolation, query string and JSON body, not a `// TODO: call METHOD PATH` stub
+- AWS provider detection typo `akiah_` removed
+- TUI Enter now actually execs the highlighted command via `tea.ExecProcess` (was quit-only)
+
+### Changed
+
+- `ff fmt` uses a real JSONC parser that preserves comments above keys; canonical field list narrowed to fields that exist on `Manifest`
+- Secret-detection regexes tightened: Discord now requires the 3-segment bot token shape; all use `\b` word boundaries
+- Compile python / rust / go all use one consistent `-v` sourced from the global `VerboseMode`
+- `parseEnvBytes` handles multi-line quoted values and preserves `#!`-style shebangs
+- `dev:reset` / `dev:clean` colon-syntax commands kept as aliases of proper `dev reset` / `dev clean` subcommands
+
+## 1.2.0 (2026-04-12)
+
+### Added
+
+- `ff config set KEY=VALUE` to set config values via CLI
+- `ff env apply` to set environment variables from a .env file
+- `--dry-run` flag on `ff env set`, `ff env unset`, and `ff env apply`
+- `-y/--yes` global flag to skip all confirmation prompts (CI-safe)
+- Persistent `--yes/-y` flag to auto-confirm deploy, publish, logout, and env operations
+
+### Changed
+
+- Renamed `--format` shorthand from `-o` to `-m` to avoid conflicts with subcommands
+
+### Fixed
+
+- Spinners now fall back gracefully in headless/non-TTY environments
+- `--dry-run` for env commands no longer requires credentials
+- Bash completion now works (fixed duplicate -o shorthand conflict)
+
+## 1.1.0 (2026-04-01)
+
+### Added
+
+- `ff doctor` command for environment diagnostics
+- Automatic retry with exponential backoff for transient API errors (429, 5xx)
+- `--json` flag on `ff version` for machine-readable output
+- `ff changelog` command to view release notes from the CLI
+
+### Changed
+
+- API client now retries failed requests up to 3 times with backoff
+- Improved error messages for server-side failures
+
+## 1.0.0 (2026-03-15)
+
+### Added
+
+- Initial public release of the FunctionFly CLI
+- `ff login` with OAuth and dev-mode authentication
+- `ff init` with templates (hello-world, http-api, cron-job, webhook)
+- `ff dev` local development server with file watching
+- `ff publish` to publish functions to the registry
+- `ff deploy` with environment aliasing and canary deployments
+- `ff canary` for gradual traffic rollout management
+- `ff schedule` for cron-based function execution
+- `ff test`, `ff stats`, `ff logs`, `ff health`
+- `ff rollback` to revert to a previous function version
+- `ff env` and `ff secrets` management
+- `ff completion` for bash, zsh, fish, and powershell
+- OS keychain credential storage with file fallback

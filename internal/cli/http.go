@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -136,6 +137,18 @@ func joinURIRoot(base, path string) (string, error) {
 	return base + path, nil
 }
 
+// redactBearer renders a bearer token for a debug preview.
+//
+// The previous form was `token[:4] + "****" + token[len(token)-4:]`, which
+// leaked EIGHT characters of the token — and the SUFFIX is the dangerous
+// half. For a JWT the suffix is the signature, and the signature is enough
+// to recognise and correlate a token that appears elsewhere (a log, a
+// crash dump, a screenshot) even without the payload.
+//
+// A prefix is kept because it is what lets an operator tell WHICH token is
+// in play ("this is the staging token"), and the first few characters of a
+// credential are not the sensitive part. Three is enough to identify the
+// credential family and short enough not to be useful on its own.
 func redactBearer(token string) string {
 	if token == "" {
 		return "(none)"
@@ -143,7 +156,7 @@ func redactBearer(token string) string {
 	if len(token) <= 8 {
 		return "REDACTED"
 	}
-	return token[:4] + "****" + token[len(token)-4:]
+	return token[:3] + "****"
 }
 
 func redactableBody(req *http.Request) string {
@@ -173,11 +186,8 @@ func insecureTransport() *http.Transport {
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second,
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // Intentional opt-in via WithInsecureTLS
 	}
-}
-
-func init() {
-	_ = strings.ContainsAny
 }
 
 // Login performs authentication and returns a JWT token
@@ -411,7 +421,7 @@ func (c *Client) PublishFunction(req *PublishRequest) (*PublishResponse, error) 
 
 // GetFunction gets function information
 func (c *Client) GetFunction(author, name string) (*FunctionInfo, error) {
-	resp, err := c.doRequest("GET", fmt.Sprintf("/v1/registry/%s/%s", author, name), nil)
+	resp, err := c.doRequest("GET", fmt.Sprintf("/v1/functions/%s/%s", author, name), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +442,7 @@ func (c *Client) GetFunction(author, name string) (*FunctionInfo, error) {
 
 // GetFunctionStats gets function usage statistics
 func (c *Client) GetFunctionStats(author, name, period string) (*FunctionStats, error) {
-	url := fmt.Sprintf("/v1/registry/%s/%s/stats", author, name)
+	url := fmt.Sprintf("/v1/functions/%s/%s/stats", author, name)
 	if period != "" {
 		url += "?period=" + period
 	}
@@ -459,7 +469,7 @@ func (c *Client) GetFunctionStats(author, name, period string) (*FunctionStats, 
 // TestFunction runs a remote test execution
 func (c *Client) TestFunction(author, name string, input string) (*TestResult, error) {
 	req := &TestRequest{Input: input}
-	resp, err := c.doRequest("POST", fmt.Sprintf("/v1/registry/%s/%s/test", author, name), req)
+	resp, err := c.doRequest("POST", fmt.Sprintf("/v1/functions/%s/%s/test", author, name), req)
 	if err != nil {
 		return nil, err
 	}
@@ -478,9 +488,31 @@ func (c *Client) TestFunction(author, name string, input string) (*TestResult, e
 	return &result, nil
 }
 
+// resolveFunctionID resolves an author/name pair to the function's UUID.
+//
+// The platform's per-function telemetry routes are keyed by the function's
+// id (GET /v1/functions/{id}/logs, GET /v1/functions/{id}/metrics), while
+// the function itself is addressed by author/name
+// (GET /v1/functions/{author}/{name}). So a by-name client resolves the
+// id before it asks for telemetry.
+func (c *Client) resolveFunctionID(author, name string) (string, error) {
+	info, err := c.GetFunction(author, name)
+	if err != nil {
+		return "", err
+	}
+	if info == nil || info.ID == "" {
+		return "", fmt.Errorf("function %s/%s has no id", author, name)
+	}
+	return info.ID, nil
+}
+
 // GetFunctionLogs retrieves function execution logs
 func (c *Client) GetFunctionLogs(author, name string, params map[string]string) ([]*FunctionLogEntry, error) {
-	path := fmt.Sprintf("/v1/registry/%s/%s/logs", author, name)
+	id, err := c.resolveFunctionID(author, name)
+	if err != nil {
+		return nil, err
+	}
+	path := fmt.Sprintf("/v1/functions/%s/logs", id)
 	if len(params) > 0 {
 		q := url.Values{}
 		for k, v := range params {
@@ -510,7 +542,11 @@ func (c *Client) GetFunctionLogs(author, name string, params map[string]string) 
 
 // GetDetailedMetrics retrieves detailed function metrics
 func (c *Client) GetDetailedMetrics(author, name, period string) (*DetailedMetrics, error) {
-	url := fmt.Sprintf("/v1/registry/%s/%s/metrics?period=%s", author, name, period)
+	id, err := c.resolveFunctionID(author, name)
+	if err != nil {
+		return nil, err
+	}
+	url := fmt.Sprintf("/v1/functions/%s/metrics?period=%s", id, period)
 
 	resp, err := c.doRequest("GET", url, nil)
 	if err != nil {
@@ -531,41 +567,18 @@ func (c *Client) GetDetailedMetrics(author, name, period string) (*DetailedMetri
 	return &result, nil
 }
 
-// GetHealthStatus retrieves function health status
-func (c *Client) GetHealthStatus(author, name string) (*HealthStatus, error) {
-	url := fmt.Sprintf("/v1/registry/%s/%s/health", author, name)
-
-	resp, err := c.doRequest("GET", url, nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("get health failed (%d): %s", resp.StatusCode, string(body))
-	}
-
-	var result HealthStatus
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, fmt.Errorf("failed to decode health status: %w", err)
-	}
-
-	return &result, nil
-}
-
 // GetDeploymentLogs retrieves deployment logs
 func (c *Client) GetDeploymentLogs(deploymentID string, params map[string]string) ([]*LogEntry, error) {
-	url := fmt.Sprintf("/v1/deployments/%s/logs", deploymentID)
+	reqPath := fmt.Sprintf("/v1/functions/%s/logs", deploymentID)
 	if len(params) > 0 {
-		url += "?"
+		q := make(url.Values, len(params))
 		for k, v := range params {
-			url += k + "=" + v + "&"
+			q.Set(k, v)
 		}
-		url = url[:len(url)-1] // Remove trailing &
+		reqPath += "?" + q.Encode()
 	}
 
-	resp, err := c.doRequest("GET", url, nil)
+	resp, err := c.doRequest("GET", reqPath, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -586,7 +599,7 @@ func (c *Client) GetDeploymentLogs(deploymentID string, params map[string]string
 
 // GetDeploymentStatus retrieves deployment status
 func (c *Client) GetDeploymentStatus(deploymentID string) (*DeploymentStatus, error) {
-	url := fmt.Sprintf("/v1/deployments/%s/status", deploymentID)
+	url := fmt.Sprintf("/v1/functions/%s/metrics", deploymentID)
 
 	resp, err := c.doRequest("GET", url, nil)
 	if err != nil {
@@ -669,6 +682,11 @@ type PublishResponse struct {
 }
 
 type FunctionInfo struct {
+	// ID is the function's UUID. The platform's function-info payload
+	// carries it (internal/storage/registry/helpers.go, ToInfoWithRating),
+	// and the per-function telemetry routes are keyed by it
+	// (GET /v1/functions/{id}/logs, GET /v1/functions/{id}/metrics).
+	ID          string    `json:"id"`
 	Author      string    `json:"author"`
 	Name        string    `json:"name"`
 	Version     string    `json:"version"`

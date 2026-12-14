@@ -8,9 +8,18 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/functionfly/ff-cli/internal/tui"
 )
 
-var spinnerStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("86"))
+// CyberHackFrames is the braille dot spinner used across the CLI — classic
+// terminal-hacker texture.
+var CyberHackFrames = spinner.Spinner{
+	Frames: []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"},
+	FPS:    time.Second / 12,
+}
+
+var spinnerStyle = lipgloss.NewStyle().Foreground(tui.ColorNeon)
 var messageStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("white"))
 
 // ── SpinnerModel ─────────────────────────────────────────────────────────────
@@ -51,7 +60,7 @@ func (m *SpinnerModel) View() string {
 
 func newSpinnerModel(message string) *SpinnerModel {
 	s := spinner.New()
-	s.Spinner = spinner.Dot
+	s.Spinner = CyberHackFrames
 	s.Style = spinnerStyle
 	return &SpinnerModel{spinner: s, message: message}
 }
@@ -140,16 +149,16 @@ func (m *ProgressModel) View() string {
 			bar += "░"
 		}
 	}
-	return fmt.Sprintf("%s %s [%s] %d%%",
+	return fmt.Sprintf("%s %s %s %d%%",
 		spinnerStyle.Render(m.spinner.View()),
 		messageStyle.Render(m.message),
-		lipgloss.NewStyle().Foreground(lipgloss.Color("86")).Render(bar),
+		lipgloss.NewStyle().Foreground(tui.ColorNeon).Render(bar+" "),
 		percentage)
 }
 
 func newProgressModel(message string, current, total int) *ProgressModel {
 	s := spinner.New()
-	s.Spinner = spinner.Dot
+	s.Spinner = CyberHackFrames
 	s.Style = spinnerStyle
 	return &ProgressModel{spinner: s, message: message, current: current, total: total}
 }
@@ -266,10 +275,10 @@ func (m *FileProgressModel) View() string {
 			bar += "░"
 		}
 	}
-	return fmt.Sprintf("%s %s [%s] %d%% | %s | ETA: %s\n    %s / %s",
+	return fmt.Sprintf("%s %s %s %d%% | %s | ETA: %s\n    %s / %s",
 		spinnerStyle.Render(m.spinner.View()),
 		messageStyle.Render(m.message),
-		lipgloss.NewStyle().Foreground(lipgloss.Color("86")).Render(bar),
+		lipgloss.NewStyle().Foreground(tui.ColorNeon).Render(bar+" "),
 		percentage,
 		formatSpeed(m.current, m.startTime),
 		eta,
@@ -279,7 +288,7 @@ func (m *FileProgressModel) View() string {
 
 func newFileProgressModel(message string, current, total int64) *FileProgressModel {
 	s := spinner.New()
-	s.Spinner = spinner.Dot
+	s.Spinner = CyberHackFrames
 	s.Style = spinnerStyle
 	return &FileProgressModel{spinner: s, message: message, current: current, total: total, startTime: time.Now()}
 }

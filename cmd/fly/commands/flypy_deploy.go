@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,9 +20,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/functionfly/ff-cli/cmd/fly/telemetry"
 	"github.com/functionfly/ff-cli/internal/cli"
 	artifactPkg "github.com/functionfly/ff-cli/internal/flypy/artifact"
+	"github.com/functionfly/ff-cli/internal/telemetry"
 )
 
 // flypyDeployCmd represents the flypy deploy command
@@ -138,24 +137,28 @@ func flypyDeployRun(cmd *cobra.Command, args []string) {
 		fmt.Printf("   Registry: %s\n", registryURL)
 	}
 
-	// Create deployment request
-	deployReq, err := createDeploymentRequest(artifact, flypyDeployFlags.public, flypyDeployFlags.tags)
+	// Load auth token from stored credentials. The username doubles as the
+	// publish author, so an unauthenticated deploy fails with a clear message
+	// instead of a confusing 400 from the registry.
+	token := ""
+	author := ""
+	if creds, err := LoadCredentials(); err == nil {
+		token = creds.Token
+		author = creds.User.Username
+	}
+
+	// Build the publish payload (identity + source.wasm_binary).
+	publishReq, err := createPublishRequest(artifact, author, flypyDeployFlags.public, flypyDeployFlags.tags)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error: failed to create deployment request: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error: failed to build publish request: %v\n", err)
 		os.Exit(1)
 	}
 
 	// Deploy to registry
 	fmt.Printf("Deploying to registry...\n")
 
-	// Load auth token from stored credentials
-	token := ""
-	if creds, err := LoadCredentials(); err == nil {
-		token = creds.Token
-	}
-
 	telemetry.Emit(context.Background(), telemetry.Event{Kind: telemetry.EventDeployStart, Start: time.Now()})
-	deployResp, err := deployToRegistry(registryURL, deployReq, token)
+	deployResp, err := publishToRegistry(registryURL, publishReq, token)
 	if err != nil {
 		telemetry.Emit(context.Background(), telemetry.Event{Kind: telemetry.EventDeployEnd, Status: "error", Error: err.Error(), Start: time.Now()})
 		fmt.Fprintf(os.Stderr, "Error: deployment failed: %v\n", err)
@@ -163,7 +166,9 @@ func flypyDeployRun(cmd *cobra.Command, args []string) {
 	}
 
 	fmt.Printf("✅ Deployment successful!\n")
-	fmt.Printf("   Deployment ID: %s\n", deployResp.DeploymentID)
+	if deployResp.DeploymentID != "" {
+		fmt.Printf("   Function ID: %s\n", deployResp.DeploymentID)
+	}
 	fmt.Printf("   Version: %s\n", artifact.Manifest.Version)
 	fmt.Printf("   Status: %s\n", deployResp.Status)
 
@@ -304,57 +309,70 @@ func validateArtifact(artifact *artifactPkg.Artifact, publicKeyB64 string) error
 	return nil
 }
 
-// createDeploymentRequest creates a deployment request from the artifact
-func createDeploymentRequest(artifact *artifactPkg.Artifact, public bool, tags []string) (*cli.DeployRequest, error) {
-	// Encode artifact files as base64
+// createPublishRequest builds the payload for POST /v1/registry/publish.
+//
+// This is the contract the backend actually accepts (see
+// internal/api/handlers/registry/publish.go): identity fields plus a `source`
+// object carrying `runtime` and the pre-compiled WASM as base64
+// `wasm_binary`. The previous DeployRequest shape (provider/region/routes/
+// env_vars/provider_config) matched no handler on the backend.
+func createPublishRequest(artifact *artifactPkg.Artifact, author string, public bool, tags []string) (map[string]interface{}, error) {
+	if artifact == nil || artifact.Manifest == nil {
+		return nil, fmt.Errorf("artifact has no manifest")
+	}
+	if author == "" {
+		return nil, fmt.Errorf("cannot determine author — run 'ff login' or pass --author")
+	}
+	if len(artifact.WasmModule) == 0 {
+		return nil, fmt.Errorf("artifact contains no WASM module — run 'ff flypy build' first")
+	}
+
+	// The manifest is forwarded verbatim: the registry validates its own
+	// FnManifest shape, and re-shaping it here would silently drop fields.
 	manifestJSON, err := json.Marshal(artifact.Manifest)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal manifest: %w", err)
 	}
-	manifestB64 := base64Encode(manifestJSON)
 
-	var sigB64 string
+	source := map[string]interface{}{
+		"runtime":     "wasm",
+		"wasm_binary": base64Encode(artifact.WasmModule),
+	}
+	if artifact.DeterminismHash != "" {
+		source["determinism_hash"] = artifact.DeterminismHash
+	}
 	if len(artifact.Signature) > 0 {
-		sigB64 = base64Encode(artifact.Signature)
+		source["signature"] = base64Encode(artifact.Signature)
 	}
 
-	// Create provider config
-	providerConfig := map[string]interface{}{
-		"runtime":          "flypy",
-		"deterministic":    true,
-		"public":           public,
-		"tags":             tags,
-		"capability_map":   artifact.CapabilityMap,
-		"determinism_hash": artifact.DeterminismHash,
+	payload := map[string]interface{}{
+		"author":   author,
+		"name":     artifact.Manifest.Name,
+		"version":  artifact.Manifest.Version,
+		"manifest": json.RawMessage(manifestJSON),
+		"source":   source,
+		"public":   public,
 	}
-
-	if sigB64 != "" {
-		providerConfig["signature"] = sigB64
+	if len(tags) > 0 {
+		payload["tags"] = tags
 	}
-
-	return &cli.DeployRequest{
-		Provider:       "flypy",
-		Region:         "global",    // FlyPy functions are deterministic and can run anywhere
-		Artifact:       manifestB64, // Use manifest as primary artifact identifier
-		Routes:         []string{fmt.Sprintf("/functions/%s", artifact.Manifest.Name)},
-		EnvVars:        map[string]string{},
-		Secrets:        map[string]string{},
-		ProviderConfig: providerConfig,
-	}, nil
+	return payload, nil
 }
 
-// deployToRegistry sends the deployment request to the registry.
-func deployToRegistry(registryURL string, req *cli.DeployRequest, token string) (*cli.DeployResponse, error) {
-	if u, err := url.Parse(registryURL); err != nil {
-		return nil, fmt.Errorf("invalid registry URL %q: %w", registryURL, err)
-	} else if u.Scheme != "https" && u.Scheme != "http" {
-		return nil, fmt.Errorf("registry URL must use http or https scheme: %s", registryURL)
-	} else if u.Host == "" {
-		return nil, fmt.Errorf("registry URL missing host: %s", registryURL)
+// publishToRegistry uploads the artifact via POST /v1/registry/publish.
+//
+// The previous URL was `<registry>/api/v1/functions/deploy` — a double prefix
+// on a path that does not exist. Function CRUD is /v1/functions/*, but publish
+// lives in the registry namespace: /v1/registry/publish.
+func publishToRegistry(registryURL string, payload map[string]interface{}, token string) (*cli.DeployResponse, error) {
+	// The registry URL carries the bearer token, so it follows the same
+	// transport rule as the API base URL: TLS everywhere except loopback.
+	if _, err := requireSecureTransport(registryURL, "registry"); err != nil {
+		return nil, err
 	}
 
 	client := &http.Client{
-		Timeout: 30 * time.Second,
+		Timeout: 60 * time.Second,
 		Transport: &http.Transport{
 			MaxIdleConns:        100,
 			MaxIdleConnsPerHost: 20,
@@ -362,13 +380,13 @@ func deployToRegistry(registryURL string, req *cli.DeployRequest, token string) 
 		},
 	}
 
-	reqData, err := json.Marshal(req)
+	reqData, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	deployURL := strings.TrimSuffix(registryURL, "/") + "/api/v1/functions/deploy"
-	httpReq, err := http.NewRequestWithContext(context.Background(), http.MethodPost, deployURL, bytes.NewReader(reqData))
+	publishURL := strings.TrimSuffix(registryURL, "/") + "/v1/registry/publish"
+	httpReq, err := http.NewRequestWithContext(context.Background(), http.MethodPost, publishURL, bytes.NewReader(reqData))
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -385,21 +403,35 @@ func deployToRegistry(registryURL string, req *cli.DeployRequest, token string) 
 	}
 	defer resp.Body.Close()
 
-	respData, err := io.ReadAll(resp.Body)
+	respData, err := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	if err != nil {
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
-		return nil, fmt.Errorf("deployment failed with status %d: %s", resp.StatusCode, string(respData))
+		return nil, fmt.Errorf("publish failed with status %d: %s", resp.StatusCode, string(respData))
 	}
 
-	var deployResp cli.DeployResponse
-	if err := json.Unmarshal(respData, &deployResp); err != nil {
+	// The publish endpoint returns a publish result, not a deployment record.
+	// Normalize onto DeployResponse so the caller keeps one shape.
+	var publishResp struct {
+		FunctionID string `json:"function_id"`
+		Name       string `json:"name"`
+		Version    string `json:"version"`
+		Status     string `json:"status"`
+		Message    string `json:"message"`
+	}
+	if err := json.Unmarshal(respData, &publishResp); err != nil {
 		return nil, fmt.Errorf("failed to parse response: %w", err)
 	}
-
-	return &deployResp, nil
+	if publishResp.Status == "" {
+		publishResp.Status = "published"
+	}
+	return &cli.DeployResponse{
+		DeploymentID: publishResp.FunctionID,
+		Status:       publishResp.Status,
+		Message:      publishResp.Message,
+	}, nil
 }
 
 // base64Encode encodes data to base64

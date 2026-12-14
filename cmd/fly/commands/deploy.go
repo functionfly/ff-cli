@@ -18,6 +18,7 @@ func NewDeployCmd() *cobra.Command {
 	var dryRun bool
 	var asJSON bool
 	var skipTypeCheck bool
+	var message string
 
 	cmd := &cobra.Command{
 		Use:   "deploy",
@@ -29,8 +30,9 @@ production) or start a canary rollout. Under the hood 'ff deploy' runs
   ff deploy --env production          Publish and set as production
   ff deploy --env staging             Publish and set as staging
   ff deploy --canary 10               Publish and start canary at 10%
-  ff deploy --env production --force  Skip confirmation`,
-		Example: "  ff deploy --env production\n  ff deploy --env staging\n  ff deploy --canary 10\n  ff deploy --env production --access public",
+  ff deploy --env production --force  Skip confirmation
+  ff deploy --env production --message "Rollout with retry fix"`,
+		Example: "  ff deploy --env production\n  ff deploy --env staging\n  ff deploy --canary 10\n  ff deploy --env production --access public\n  ff deploy --env production --message 'Hotfix'",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if env == "" && canaryPercent == 0 {
 				return fmt.Errorf("specify --env (staging|production) or --canary <percent>")
@@ -41,7 +43,7 @@ production) or start a canary rollout. Under the hood 'ff deploy' runs
 			if canaryPercent != 0 && (canaryPercent < 1 || canaryPercent > 99) {
 				return fmt.Errorf("--canary must be between 1 and 99")
 			}
-			return runDeploy(env, canaryPercent, access, force, dryRun, asJSON, skipTypeCheck)
+			return runDeploy(env, canaryPercent, access, force, dryRun, asJSON, skipTypeCheck, message)
 		},
 	}
 
@@ -52,10 +54,11 @@ production) or start a canary rollout. Under the hood 'ff deploy' runs
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Validate and bundle without publishing")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON")
 	cmd.Flags().BoolVar(&skipTypeCheck, "skip-type-check", false, "Skip TypeScript type checking")
+	cmd.Flags().StringVar(&message, "message", "", "Attach a deploy/publish note (visible in registry history)")
 	return cmd
 }
 
-func runDeploy(env string, canaryPercent int, access string, force, dryRun, asJSON, skipTypeCheck bool) error {
+func runDeploy(env string, canaryPercent int, access string, force, dryRun, asJSON, skipTypeCheck bool, message string) error {
 	creds, err := requireAuth()
 	if err != nil {
 		return err
@@ -65,14 +68,14 @@ func runDeploy(env string, canaryPercent int, access string, force, dryRun, asJS
 		return err
 	}
 
-	label := env
+	displayLabel := env
 	if canaryPercent > 0 {
-		label = fmt.Sprintf("canary@%d%%", canaryPercent)
+		displayLabel = fmt.Sprintf("canary@%d%%", canaryPercent)
 	}
 
 	if !force && !YesMode && IsInteractive() && !asJSON && !WantJSON() {
 		confirmed := PromptConfirm(
-			fmt.Sprintf("Deploy %s v%s → %s?", manifest.Name, manifest.Version, label),
+			fmt.Sprintf("Deploy %s v%s → %s?", manifest.Name, manifest.Version, displayLabel),
 			true,
 		)
 		if !confirmed {
@@ -85,7 +88,7 @@ func runDeploy(env string, canaryPercent int, access string, force, dryRun, asJS
 	if !asJSON && !WantJSON() {
 		fmt.Printf("🚀 Publishing %s v%s...\n", manifest.Name, manifest.Version)
 	}
-	if err := runPublish(access, force, false, dryRun, asJSON, skipTypeCheck); err != nil {
+	if err := runPublish(access, force, false, dryRun, asJSON, skipTypeCheck, message); err != nil {
 		return err
 	}
 	if dryRun {
@@ -110,22 +113,33 @@ func runDeploy(env string, canaryPercent int, access string, force, dryRun, asJS
 		var fn struct {
 			ID string `json:"id"`
 		}
-		if err := client.Get(fmt.Sprintf("/v1/registry/functions/%s/%s", author, name), &fn); err != nil {
+		if err := client.Get(fmt.Sprintf("/v1/functions/%s/%s", author, name), &fn); err != nil {
 			return fmt.Errorf("could not look up function: %w", err)
+		}
+		aliasReq := map[string]interface{}{}
+		if message != "" {
+			aliasReq["message"] = message
 		}
 		aliasPath := fmt.Sprintf("/v1/functions/%s/versions/%s/alias/%s", fn.ID, version, env)
 		var aliasResult map[string]interface{}
-		if err := client.Post(aliasPath, map[string]interface{}{}, &aliasResult); err != nil {
+		if err := client.Post(aliasPath, aliasReq, &aliasResult); err != nil {
 			return fmt.Errorf("could not set %q alias: %w", env, err)
 		}
 		if asJSON || WantJSON() {
-			printJSON(map[string]interface{}{
+			payload := map[string]interface{}{
 				"function": name, "author": author,
 				"version": version, "env": env,
-			})
+			}
+			if message != "" {
+				payload["message"] = message
+			}
+			printJSON(payload)
 			return nil
 		}
 		fmt.Printf("✅ %s/%s v%s deployed to %s\n", author, name, version, env)
+		if message != "" {
+			fmt.Printf("   note: %s\n", message)
+		}
 		return nil
 	}
 
@@ -138,8 +152,11 @@ func runDeploy(env string, canaryPercent int, access string, force, dryRun, asJS
 			"version":         version,
 			"traffic_percent": canaryPercent,
 		}
+		if message != "" {
+			req["message"] = message
+		}
 		var canary CanaryConfig
-		canaryPath := fmt.Sprintf("/v1/registry/functions/%s/%s/canary", author, name)
+		canaryPath := fmt.Sprintf("/v1/functions/%s/%s/canary", author, name)
 		if err := client.Post(canaryPath, req, &canary); err != nil {
 			return fmt.Errorf("published but could not start canary: %w\n   → Run: ff canary start --version %s --percent %d", err, version, canaryPercent)
 		}
@@ -148,6 +165,9 @@ func runDeploy(env string, canaryPercent int, access string, force, dryRun, asJS
 			return nil
 		}
 		fmt.Printf("✅ %s/%s v%s deployed as canary (%d%% traffic)\n\n", author, name, version, canaryPercent)
+		if message != "" {
+			fmt.Printf("note: %s\n\n", message)
+		}
 		fmt.Printf("Next steps:\n")
 		fmt.Printf("  ff canary status               — check metrics\n")
 		fmt.Printf("  ff canary promote --percent 50  — increase traffic\n")

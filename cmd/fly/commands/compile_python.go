@@ -16,10 +16,9 @@ import (
 )
 
 var (
-	compileInput   string
-	compileOutput  string
-	compileMode    string
-	compileVerbose bool
+	compileInput  string
+	compileOutput string
+	compileMode   string
 )
 
 // newCompilePythonCmd creates the compile python command
@@ -48,9 +47,10 @@ FunctionFly runtime without requiring a Python interpreter.`,
 	}
 
 	cmd.Flags().StringVarP(&compileInput, "input", "i", "", "Input Python file (required)")
-	cmd.Flags().StringVarP(&compileOutput, "output", "o", "./dist", "Output directory")
+	cmd.Flags().StringVarP(&compileOutput, "output", "O", "./dist", "Output directory")
 	cmd.Flags().StringVar(&compileMode, "mode", "deterministic", "Compilation mode: deterministic, complex, compatible")
-	cmd.Flags().BoolVarP(&compileVerbose, "verbose", "v", false, "Verbose output")
+	// --verbose is supplied by the global -v (VerboseMode); we don't
+	// re-bind a local flag with the same shorthand.
 
 	_ = cmd.MarkFlagRequired("input")
 
@@ -78,18 +78,10 @@ func runCompilePython(cmd *cobra.Command) error {
 	if err != nil {
 		return fmt.Errorf("failed to get absolute path: %w", err)
 	}
-	absInput, err = safeWritePath(absInput)
-	if err != nil {
-		return err
-	}
 
 	absOutput, err := filepath.Abs(compileOutput)
 	if err != nil {
 		return fmt.Errorf("failed to get absolute path: %w", err)
-	}
-	absOutput, err = safeWritePath(absOutput)
-	if err != nil {
-		return err
 	}
 
 	source, err := os.ReadFile(absInput)
@@ -110,7 +102,7 @@ func runCompilePython(cmd *cobra.Command) error {
 	compiler := flypy.NewCompiler(&flypy.Config{
 		Mode:      mode,
 		OutputDir: absOutput,
-		Verbose:   compileVerbose,
+		Verbose:   VerboseMode,
 	})
 
 	result, err := compiler.Compile(context.Background(), string(source), functionName)

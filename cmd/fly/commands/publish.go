@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 func NewPublishCmd() *cobra.Command {
@@ -20,12 +21,13 @@ func NewPublishCmd() *cobra.Command {
 	var dryRun bool
 	var asJSON bool
 	var skipTypeCheck bool
+	var message string
 	cmd := &cobra.Command{
 		Use:     "publish",
 		Short:   "Publish your function to the FunctionFly registry",
-		Example: "  ff publish\n  ff publish --access private\n  ff publish --build\n  ff publish --dry-run\n  ff publish --json",
+		Example: "  ff publish\n  ff publish --access private\n  ff publish --build\n  ff publish --dry-run\n  ff publish --message 'Adds idempotent retries'\n  ff publish --json",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPublish(access, force, build, dryRun, asJSON, skipTypeCheck)
+			return runPublish(access, force, build, dryRun, asJSON, skipTypeCheck, message)
 		},
 	}
 	cmd.Flags().StringVar(&access, "access", "", "Access level: public or private")
@@ -34,6 +36,7 @@ func NewPublishCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Validate and bundle without publishing")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output results as JSON")
 	cmd.Flags().BoolVar(&skipTypeCheck, "skip-type-check", false, "Skip TypeScript type checking during publish")
+	cmd.Flags().StringVar(&message, "message", "", "Attach a publish note (visible in registry history)")
 	return cmd
 }
 
@@ -53,7 +56,7 @@ type PublishResult struct {
 	VerificationStatus string    `json:"verification_status,omitempty"`
 }
 
-func runPublish(access string, force, build, dryRun, asJSON, skipTypeCheck bool) error {
+func runPublish(access string, force, build, dryRun, asJSON, skipTypeCheck bool, message string) error {
 	creds, err := requireAuth()
 	if err != nil {
 		return err
@@ -92,7 +95,7 @@ func runPublish(access string, force, build, dryRun, asJSON, skipTypeCheck bool)
 	}
 	if dryRun {
 		if asJSON {
-			printJSON(map[string]interface{}{"dry_run": true, "name": manifest.Name, "version": manifest.Version, "hash": hash, "size": len(bundle), "public": isPublic})
+			printJSON(map[string]interface{}{"dry_run": true, "name": manifest.Name, "version": manifest.Version, "hash": hash, "size": len(bundle), "public": isPublic, "message": message})
 		} else {
 			fmt.Printf("\n✅ Dry run complete\n")
 			fmt.Printf("   Name:    %s\n", manifest.Name)
@@ -100,6 +103,9 @@ func runPublish(access string, force, build, dryRun, asJSON, skipTypeCheck bool)
 			fmt.Printf("   Hash:    %s\n", hash)
 			fmt.Printf("   Size:    %d bytes\n", len(bundle))
 			fmt.Printf("   Access:  %s\n", accessStr(isPublic))
+			if message != "" {
+				fmt.Printf("   Message: %s\n", message)
+			}
 			fmt.Printf("\nRun without --dry-run to publish.\n")
 		}
 		return nil
@@ -130,17 +136,30 @@ func runPublish(access string, force, build, dryRun, asJSON, skipTypeCheck bool)
 				"runtime": manifest.Runtime,
 			},
 		}
-		return client.Post("/v1/functions/publish", publishReq, &result)
+		if message != "" {
+			publishReq["message"] = message
+		}
+		// Publish lives under /v1/registry/publish — function CRUD is /v1/functions/*,
+		// but the publish endpoint itself is in the registry namespace.
+		// See backend internal/api/routes_registry.go (registerRegistryRoutes).
+		return client.Post("/v1/registry/publish", publishReq, &result)
 	})
 	if err != nil {
 		return fmt.Errorf("publish failed: %w", err)
 	}
 
 	if asJSON {
-		printJSON(map[string]interface{}{"success": true, "function_id": result.FunctionID, "version": result.Version, "url": result.URL, "hash": result.Hash, "deployed_regions": result.DeployedRegions, "deployed_at": result.DeployedAt})
+		payload := map[string]interface{}{"success": true, "function_id": result.FunctionID, "version": result.Version, "url": result.URL, "hash": result.Hash, "deployed_regions": result.DeployedRegions, "deployed_at": result.DeployedAt}
+		if message != "" {
+			payload["message"] = message
+		}
+		printJSON(payload)
 		return nil
 	}
 	fmt.Printf("\n✅ Published %s/%s@%s\n\n", creds.User.Username, manifest.Name, manifest.Version)
+	if message != "" {
+		fmt.Printf("Publish note: %s\n\n", message)
+	}
 	fmt.Printf("Public URL:\n  %s\n\n", result.URL)
 	fmt.Printf("Curl:\n  curl %s -d \"Hello World\"\n\n", result.URL)
 	fmt.Printf("Stats will be available in ~30 seconds.\n  ff stats\n")
@@ -211,24 +230,39 @@ func printJSON(v interface{}) {
 	fmt.Println(string(data))
 }
 
-// readRawManifestForPublish reads the project's functionfly.jsonc (or .json)
-// from the current working directory and returns the JSON-with-comments
-// stripped, ready to ship to the orchestrator's /v1/functions/publish endpoint
-// (which expects the manifest as a raw JSON object, not a Go struct).
+// readRawManifestForPublish reads the project's manifest and returns JSON
+// bytes ready to ship to the orchestrator's publish endpoint (which expects a
+// raw JSON object, not a Go struct).
+//
+// manifest.yaml is canonical and is converted to JSON via a generic
+// map[string]interface{} round-trip rather than through the Manifest struct,
+// so fields the CLI does not model are forwarded to the backend untouched.
 func readRawManifestForPublish() ([]byte, error) {
 	dir, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	candidates := []string{
-		filepath.Join(dir, "functionfly.jsonc"),
-		filepath.Join(dir, "functionfly.json"),
+
+	if data, err := os.ReadFile(filepath.Join(dir, "manifest.yaml")); err == nil {
+		var doc map[string]interface{}
+		if err := yaml.Unmarshal(data, &doc); err != nil {
+			return nil, fmt.Errorf("invalid manifest.yaml: %w", err)
+		}
+		// YAML permits non-string keys; JSON does not. Normalise through the
+		// JSON round-trip and surface a clear error if anything is lost.
+		out, err := json.Marshal(doc)
+		if err != nil {
+			return nil, fmt.Errorf("manifest.yaml is not representable as JSON: %w", err)
+		}
+		return out, nil
 	}
-	for _, p := range candidates {
-		data, err := os.ReadFile(p)
-		if err == nil {
+
+	for _, name := range []string{"functionfly.jsonc", "functionfly.json"} {
+		p := filepath.Join(dir, name)
+		if data, err := os.ReadFile(p); err == nil {
 			return stripJSONCComments(data), nil
 		}
 	}
-	return nil, fmt.Errorf("no manifest file found (looked for functionfly.jsonc, functionfly.json in %s)", dir)
+
+	return nil, fmt.Errorf("no manifest file found (looked for manifest.yaml, functionfly.jsonc, functionfly.json in %s)", dir)
 }

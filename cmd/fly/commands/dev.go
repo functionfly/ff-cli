@@ -23,10 +23,11 @@ func NewDevCmd() *cobra.Command {
 	var port int
 	var watch bool
 	var noWatch bool
+	var functionName string
 	cmd := &cobra.Command{
 		Use:     "dev",
 		Short:   "Run your function locally",
-		Example: "  ff dev\n  ff dev --port 8080\n  ff dev --watch",
+		Example: "  ff dev\n  ff dev --port 8080\n  ff dev --watch\n  ff dev --check\n  ff dev --function=my-func",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := LoadConfig()
 			if port == 0 {
@@ -36,20 +37,31 @@ func NewDevCmd() *cobra.Command {
 				}
 			}
 			enableWatch := watch || (cfg.Dev.Watch && !noWatch)
-			return runDev(port, enableWatch)
+			return runDev(port, enableWatch, functionName)
 		},
 	}
 	cmd.Flags().IntVarP(&port, "port", "p", 0, "Port to listen on (default: 8787)")
 	cmd.Flags().BoolVarP(&watch, "watch", "w", false, "Watch for file changes and auto-reload")
 	cmd.Flags().BoolVar(&noWatch, "no-watch", false, "Disable file watching")
+	cmd.Flags().StringVar(&functionName, "function", "", "Target specific function in monorepo")
 	return cmd
 }
 
-func runDev(port int, watch bool) error {
+func runDev(port int, watch bool, functionName string) error {
 	manifest, err := LoadManifest("")
 	if err != nil {
 		return err
 	}
+
+	fnDir := "."
+	if functionName != "" {
+		fnDir = filepath.Join("functions", functionName)
+		if _, err := os.Stat(fnDir); os.IsNotExist(err) {
+			return fmt.Errorf("function %q not found in functions/\n   → Available functions:", functionName)
+		}
+		manifest.Name = functionName
+	}
+
 	funcFile, err := findFunctionFile(manifest)
 	if err != nil {
 		return err
@@ -134,7 +146,7 @@ func (h *localHandler) reload() {
 
 func (h *localHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
-	body, err := io.ReadAll(r.Body)
+	body, err := io.ReadAll(io.LimitReader(r.Body, 10<<20))
 	if err != nil {
 		http.Error(w, "could not read request body", http.StatusBadRequest)
 		return

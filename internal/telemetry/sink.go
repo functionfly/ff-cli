@@ -1,6 +1,9 @@
 package telemetry
 
-import "context"
+import (
+	"context"
+	"sync/atomic"
+)
 
 // Sink receives telemetry events.
 type Sink interface {
@@ -12,19 +15,27 @@ type noopSink struct{}
 
 func (noopSink) Emit(_ context.Context, _ Event) {}
 
-var defaultSink Sink = noopSink{}
+// defaultSink holds a sinkHolder so that atomic.Value never sees two
+// different concrete types (a direct Sink store would panic on the first
+// SetSink call with a user-provided implementation).
+var defaultSink atomic.Value
 
-// SetSink replaces the global sink. It is not safe for concurrent use;
-// call it during CLI initialization before any workers start.
+type sinkHolder struct{ s Sink }
+
+func init() {
+	defaultSink.Store(sinkHolder{noopSink{}})
+}
+
+// SetSink replaces the global sink. Safe for concurrent use.
 func SetSink(s Sink) {
 	if s == nil {
 		s = noopSink{}
 	}
-	defaultSink = s
+	defaultSink.Store(sinkHolder{s})
 }
 
 // Emit sends an event to the configured sink without blocking callers for
 // long. The no-op sink returns immediately.
 func Emit(ctx context.Context, event Event) {
-	defaultSink.Emit(ctx, event)
+	defaultSink.Load().(sinkHolder).s.Emit(ctx, event)
 }

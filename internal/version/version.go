@@ -4,12 +4,13 @@ package version
 
 import (
 	"fmt"
+	"runtime"
 	"time"
 )
 
 // Version is the semantic version string, injected at build time.
 // Defaults to "dev" if not set during build.
-var Version = "1.0.0"
+var Version = "dev"
 
 // Commit is the git commit hash, injected at build time.
 // Defaults to "" if not set during build.
@@ -43,4 +44,10 @@ func Short() string {
 		return "dev"
 	}
 	return Version
+}
+
+// GoVersion returns the Go runtime version used to build the CLI (e.g.
+// "go1.26.5"). Useful for the TUI system-status panel.
+func GoVersion() string {
+	return runtime.Version()
 }

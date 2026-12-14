@@ -53,7 +53,7 @@ func runTest(input string, asJSON, verbose, local bool, localPort int) error {
 	if cfg != nil && cfg.API.URL != "" {
 		baseURL = cfg.API.URL
 	}
-	url := fmt.Sprintf("%s/v1/registry/%s/%s", baseURL, creds.User.Username, manifest.Name)
+	url := fmt.Sprintf("%s/v1/functions/%s/%s", baseURL, creds.User.Username, manifest.Name)
 	if !asJSON {
 		fmt.Printf("Testing %s/%s...\n", creds.User.Username, manifest.Name)
 		fmt.Printf("POST %s\n\n", url)
@@ -97,7 +97,7 @@ func doTestRequest(input string, asJSON, verbose bool, url, authHeader string, l
 	}
 	defer resp.Body.Close()
 	latency := time.Since(start).Milliseconds()
-	body, _ := io.ReadAll(resp.Body)
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 10<<20))
 	cached := resp.Header.Get("X-Cache-Hit") == "true" || resp.Header.Get("CF-Cache-Status") == "HIT"
 	region := extractRegion(resp.Header.Get("CF-Ray"))
 	if asJSON {

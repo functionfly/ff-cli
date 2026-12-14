@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -43,6 +44,8 @@ func NewScheduleCmd() *cobra.Command {
 		newScheduleRemoveCmd(),
 		newSchedulePresetsCmd(),
 		newScheduleTriggerCmd(),
+		newScheduleEnableCmd(),
+		newScheduleDisableCmd(),
 	)
 	return cmd
 }
@@ -132,6 +135,49 @@ func newScheduleTriggerCmd() *cobra.Command {
 	return cmd
 }
 
+func newScheduleEnableCmd() *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:   "enable [name]",
+		Short: "Enable the schedule for a function",
+		Long: `Enable a previously-disabled schedule so the function runs on
+its next cron tick. By default targets the current function (from
+functionfly.jsonc); pass an explicit name as the positional argument
+to target a different function.
+
+Examples:
+  ff schedule enable                    # enable current function's schedule
+  ff schedule enable my-fn --yes        # skip the confirmation prompt`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runScheduleToggle(args, true, yes)
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation prompt")
+	return cmd
+}
+
+func newScheduleDisableCmd() *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:   "disable [name]",
+		Short: "Disable the schedule for a function",
+		Long: `Disable a schedule so it stops triggering the function. The
+schedule row is preserved — use 'ff schedule enable' to resume it, or
+'ff schedule remove' to delete it entirely.
+
+Examples:
+  ff schedule disable                   # disable current function's schedule
+  ff schedule disable my-fn --yes`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runScheduleToggle(args, false, yes)
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "Skip confirmation prompt")
+	return cmd
+}
+
 func runScheduleSet(cronExpr, preset, timezone string, runOnDeploy bool) error {
 	creds, err := requireAuth()
 	if err != nil {
@@ -164,7 +210,7 @@ func runScheduleSet(cronExpr, preset, timezone string, runOnDeploy bool) error {
 
 	// Get function ID first
 	var functionData map[string]interface{}
-	path := fmt.Sprintf("/v1/registry/%s/%s", creds.User.Username, manifest.Name)
+	path := fmt.Sprintf("/v1/functions/%s/%s", creds.User.Username, manifest.Name)
 	if err := client.Get(path, &functionData); err != nil {
 		return fmt.Errorf("could not fetch function: %w", err)
 	}
@@ -262,7 +308,7 @@ func runScheduleGet(asJSON bool) error {
 
 	// Get function ID first
 	var functionData map[string]interface{}
-	path := fmt.Sprintf("/v1/registry/%s/%s", creds.User.Username, manifest.Name)
+	path := fmt.Sprintf("/v1/functions/%s/%s", creds.User.Username, manifest.Name)
 	if err := client.Get(path, &functionData); err != nil {
 		return fmt.Errorf("could not fetch function: %w", err)
 	}
@@ -322,7 +368,7 @@ func runScheduleRemove() error {
 
 	// Get function ID first
 	var functionData map[string]interface{}
-	path := fmt.Sprintf("/v1/registry/%s/%s", creds.User.Username, manifest.Name)
+	path := fmt.Sprintf("/v1/functions/%s/%s", creds.User.Username, manifest.Name)
 	if err := client.Get(path, &functionData); err != nil {
 		return fmt.Errorf("could not fetch function: %w", err)
 	}
@@ -393,7 +439,7 @@ func runScheduleTrigger() error {
 
 	// Get function ID first
 	var functionData map[string]interface{}
-	path := fmt.Sprintf("/v1/registry/%s/%s", creds.User.Username, manifest.Name)
+	path := fmt.Sprintf("/v1/functions/%s/%s", creds.User.Username, manifest.Name)
 	if err := client.Get(path, &functionData); err != nil {
 		return fmt.Errorf("could not fetch function: %w", err)
 	}
@@ -412,6 +458,122 @@ func runScheduleTrigger() error {
 
 	fmt.Printf("✅ Triggered %s\n", manifest.Name)
 	return nil
+}
+
+func runScheduleToggle(args []string, enable bool, yes bool) error {
+	verb := "enable"
+	if !enable {
+		verb = "disable"
+	}
+
+	creds, err := requireAuth()
+	if err != nil {
+		return err
+	}
+	manifest, err := LoadManifest("")
+	if err != nil {
+		return err
+	}
+	author, name, err := resolveAuthorName(args)
+	if err != nil {
+		return err
+	}
+	if author == "" {
+		author = creds.User.Username
+	}
+	if name == "" {
+		name = manifest.Name
+	}
+
+	client, err := NewAPIClient()
+	if err != nil {
+		return err
+	}
+
+	fn, err := client.GetFunction(author, name)
+	if err != nil {
+		return fmt.Errorf("function not found: %w", err)
+	}
+
+	var current ScheduleInfo
+	beforeEnabled := false
+	if err := client.Get(fmt.Sprintf("/v1/functions/%s/schedule", fn.ID), &current); err != nil {
+		// The schedule row is created by 'ff schedule set'. Toggling a
+		// non-existent schedule would PUT onto nothing, so fail closed with
+		// the action that actually creates it.
+		return fmt.Errorf("%s/%s has no schedule to %s — create one first: ff schedule set \"<cron>\"", author, name, verb)
+	}
+	beforeEnabled = current.Enabled
+
+	if !yes && !NoInputMode {
+		state := "currently DISABLED"
+		if beforeEnabled {
+			state = "currently ENABLED"
+		}
+		question := fmt.Sprintf("%s schedule for %s/%s (%s)?", strings.ToUpper(verb[:1])+verb[1:], author, name, state)
+		if !PromptConfirm(question, false) {
+			fmt.Println("aborted.")
+			return nil
+		}
+	}
+
+	if beforeEnabled == enable {
+		state := "DISABLED"
+		if beforeEnabled {
+			state = "ENABLED"
+		}
+		fmt.Printf("Schedule for %s/%s is already %s.\n", author, name, state)
+		return nil
+	}
+
+	var response map[string]interface{}
+	path := buildScheduleTogglePath(fn.ID)
+	body := map[string]interface{}{"enabled": enable}
+	if err := client.Put(path, body, &response); err != nil {
+		return fmt.Errorf("could not %s schedule: %w", verb, err)
+	}
+
+	afterEnabled := enable
+	if v, ok := response["enabled"].(bool); ok {
+		afterEnabled = v
+	}
+
+	if WantJSON() {
+		printJSON(map[string]interface{}{
+			"function": fmt.Sprintf("%s/%s", author, name),
+			"before":   beforeEnabled,
+			"after":    afterEnabled,
+			"verb":     verb,
+		})
+		return nil
+	}
+
+	before := "DISABLED"
+	if beforeEnabled {
+		before = "ENABLED"
+	}
+	after := "DISABLED"
+	if afterEnabled {
+		after = "ENABLED"
+	}
+	fmt.Printf("Schedule %s for %s/%s\n", verb, author, name)
+	fmt.Printf("  Before: %s\n", before)
+	fmt.Printf("  After:  %s\n", after)
+	if cron, ok := response["cron"].(string); ok && cron != "" {
+		fmt.Printf("  Cron:   %s\n", cron)
+	}
+	return nil
+}
+
+// buildScheduleTogglePath returns the API path for enable/disable on a
+// function's schedule.
+//
+// There is no /schedule/enable or /schedule/disable sub-route. The backend
+// exposes PUT /v1/functions/{id}/schedule accepting {"enabled": bool}, so the
+// toggle is an update of the schedule resource itself. Exposed (rather than
+// inlined) so the unit test can verify the contract.
+func buildScheduleTogglePath(functionID string) string {
+	return fmt.Sprintf("/v1/functions/%s/schedule", functionID)
 }
 
 func getSchedulePresetsMap() map[string]SchedulePreset {

@@ -337,7 +337,7 @@ func waitForServerReady(url string, timeout time.Duration) error {
 			if err != nil {
 				continue
 			}
-			defer resp.Body.Close()
+			resp.Body.Close()
 
 			if resp.StatusCode == http.StatusOK {
 				return nil

@@ -102,7 +102,7 @@ func runEnvList(asJSON bool) error {
 		return err
 	}
 	var envVars map[string]string
-	path := fmt.Sprintf("/v1/registry/%s/%s/env", creds.User.Username, manifest.Name)
+	path := fmt.Sprintf("/v1/functions/%s/%s/env", creds.User.Username, manifest.Name)
 	if err := client.Get(path, &envVars); err != nil {
 		return fmt.Errorf("could not fetch environment variables: %w", err)
 	}
@@ -138,8 +138,8 @@ func runEnvSet(pairs []string, dryRun bool) error {
 	}
 	if dryRun {
 		fmt.Println("Dry run — would set:")
-		for k, v := range envVars {
-			fmt.Printf("  %s=%s\n", k, v)
+		for k := range envVars {
+			fmt.Printf("  %s=<redacted>\n", k)
 		}
 		fmt.Printf("\nRun without --dry-run to apply.\n")
 		return nil
@@ -156,7 +156,7 @@ func runEnvSet(pairs []string, dryRun bool) error {
 	if err != nil {
 		return err
 	}
-	path := fmt.Sprintf("/v1/registry/%s/%s/env", creds.User.Username, manifest.Name)
+	path := fmt.Sprintf("/v1/functions/%s/%s/env", creds.User.Username, manifest.Name)
 	if err := client.Put(path, envVars, nil); err != nil {
 		return fmt.Errorf("could not set environment variables: %w", err)
 	}
@@ -180,7 +180,7 @@ func runEnvGet(key string) error {
 		return err
 	}
 	var envVars map[string]string
-	path := fmt.Sprintf("/v1/registry/%s/%s/env", creds.User.Username, manifest.Name)
+	path := fmt.Sprintf("/v1/functions/%s/%s/env", creds.User.Username, manifest.Name)
 	if err := client.Get(path, &envVars); err != nil {
 		return fmt.Errorf("could not fetch environment variables: %w", err)
 	}
@@ -214,7 +214,7 @@ func runEnvUnset(keys []string, dryRun bool) error {
 		return err
 	}
 	for _, key := range keys {
-		path := fmt.Sprintf("/v1/registry/%s/%s/env/%s", creds.User.Username, manifest.Name, key)
+		path := fmt.Sprintf("/v1/functions/%s/%s/env/%s", creds.User.Username, manifest.Name, key)
 		if err := client.Delete(path, nil); err != nil {
 			return fmt.Errorf("could not unset %s: %w", key, err)
 		}
@@ -314,7 +314,7 @@ func runEnvApply(envPath string, dryRun bool) error {
 
 	// Fetch existing vars to diff
 	var existing map[string]string
-	path := fmt.Sprintf("/v1/registry/%s/%s/env", creds.User.Username, manifest.Name)
+	path := fmt.Sprintf("/v1/functions/%s/%s/env", creds.User.Username, manifest.Name)
 	if err := client.Get(path, &existing); err != nil {
 		existing = map[string]string{}
 	}

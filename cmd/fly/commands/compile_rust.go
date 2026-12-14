@@ -16,7 +16,6 @@ var (
 	compileRustInput   string
 	compileRustOutput  string
 	compileRustRelease bool
-	compileRustVerbose bool
 )
 
 // newCompileRustCmd creates the compile rust command
@@ -43,9 +42,10 @@ wasm32-wasip1 WebAssembly runtime for FunctionFly.`,
 	}
 
 	cmd.Flags().StringVarP(&compileRustInput, "input", "i", "", "Input Cargo.toml file or project directory (required)")
-	cmd.Flags().StringVarP(&compileRustOutput, "output", "o", "./dist", "Output directory for WASM file")
+	cmd.Flags().StringVarP(&compileRustOutput, "output", "O", "./dist", "Output directory for WASM file")
 	cmd.Flags().BoolVar(&compileRustRelease, "release", true, "Build in release mode with optimizations")
-	cmd.Flags().BoolVarP(&compileRustVerbose, "verbose", "v", false, "Verbose output")
+	// --verbose is supplied by the global -v (VerboseMode); we don't
+	// re-bind a local flag with the same shorthand.
 
 	_ = cmd.MarkFlagRequired("input")
 
@@ -71,7 +71,7 @@ func runCompileRust(cmd *cobra.Command) error {
 	}
 
 	// Create output directory
-	if err := os.MkdirAll(compileRustOutput, 0750); err != nil {
+	if err := os.MkdirAll(compileRustOutput, 0o750); err != nil {
 		return fmt.Errorf("failed to create output directory: %w", err)
 	}
 
@@ -83,15 +83,6 @@ func runCompileRust(cmd *cobra.Command) error {
 	absOutput, err := filepath.Abs(compileRustOutput)
 	if err != nil {
 		return fmt.Errorf("failed to get absolute path: %w", err)
-	}
-
-	absProjectDir, err = safeWritePath(absProjectDir)
-	if err != nil {
-		return err
-	}
-	absOutput, err = safeWritePath(absOutput)
-	if err != nil {
-		return err
 	}
 
 	// Print status
@@ -108,7 +99,7 @@ func runCompileRust(cmd *cobra.Command) error {
 		args = append(args, "--release")
 	}
 
-	if compileRustVerbose {
+	if VerboseMode {
 		args = append(args, "-v")
 	}
 
@@ -190,5 +181,5 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(dst, data, 0600)
+	return os.WriteFile(dst, data, 0o600)
 }

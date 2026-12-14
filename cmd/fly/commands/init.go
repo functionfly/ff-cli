@@ -92,7 +92,9 @@ func runInit(name, template string, force bool) error {
 	fmt.Printf("\n✅ Created %s/\n\n", name)
 	fmt.Println("Next steps:")
 	fmt.Printf("  cd %s\n", name)
+	fmt.Println("  ff validate     # Check manifest.yaml")
 	fmt.Println("  ff dev          # Run locally")
+	fmt.Println("  ff build        # Produce a .ffn artifact")
 	fmt.Println("  ff publish      # Publish to the registry")
 	return nil
 }
@@ -134,19 +136,23 @@ func generateTemplateFiles(name, template string) (map[string]string, error) {
 	// Get template description based on template type
 	description := getTemplateDescription(template)
 
-	files["functionfly.jsonc"] = fmt.Sprintf(`{
-  "$schema": "https://functionfly.com/schemas/functionfly.json",
-  "name": "%s",
-  "version": "1.0.0",
-  "runtime": "%s",
-  "public": true,
-  "deterministic": true,
-  "cache_ttl": 86400,
-  "timeout_ms": %d,
-  "memory_mb": %d,
-  "description": "%s"%s
-}
-`, name, runtimeForTemplate(template), timeoutForTemplate(template), memoryForTemplate(template), description, scheduleForTemplate(template))
+	// manifest.yaml is the canonical .fn/ directory manifest — it is what the
+	// backend's internal/ffn package parses and what `ff build` / `ff validate`
+	// read. Do not reintroduce functionfly.jsonc here: `ff init` previously
+	// scaffolded that file, so a freshly created project could never be built
+	// or validated locally.
+	files["manifest.yaml"] = fmt.Sprintf(`# FunctionFly function manifest
+# Schema: https://functionfly.com/schemas/manifest.yaml
+name: %s
+version: 0.1.0
+runtime: %s
+entry: %s
+description: %s
+timeout_ms: %d
+memory_mb: %d
+deterministic: true
+idempotent: true%s
+`, name, runtimeForTemplate(template), entryForTemplate(template), yamlDescription(description), timeoutForTemplate(template), memoryForTemplate(template), scheduleForTemplate(template))
 
 	switch template {
 	case "typescript":
@@ -154,29 +160,64 @@ func generateTemplateFiles(name, template string) (map[string]string, error) {
 	case "javascript":
 		files["index.js"] = getHelloWorldJSTemplate(name)
 	case "http-api":
-		files["main.py"] = getHttpApiTemplate(name)
+		files["handler.py"] = getHttpApiTemplate(name)
 	case "cron-job":
-		files["main.py"] = getCronJobTemplate(name)
+		files["handler.py"] = getCronJobTemplate(name)
 	case "webhook":
-		files["main.py"] = getWebhookTemplate(name)
+		files["handler.py"] = getWebhookTemplate(name)
 	case "hello-world":
 		fallthrough
 	default:
-		files["main.py"] = getHelloWorldTemplate(name)
+		files["handler.py"] = getHelloWorldTemplate(name)
 	}
 
 	files["test.http"] = fmt.Sprintf("### Test %s locally\nPOST http://localhost:8787\nContent-Type: application/json\n\n{}", name)
 	return files, nil
 }
 
+// runtimeForTemplate maps a template onto a *publishable* runtime string.
+//
+// Every value here must be accepted by the backend's publish gate
+// (`internal/runtimetypes.runtimeSpecs` filtered to `Publishable: true`).
+// This previously emitted "node20" — EOL since 2026-04-30 and rejected by the
+// backend — so every TypeScript function scaffolded by `ff init` was
+// unpublishable on creation. node22 is the maintenance-LTS line until
+// 2027-04-30; python3.12 is the production Python runtime.
 func runtimeForTemplate(template string) string {
 	switch template {
 	case "typescript":
-		return "node20"
-	case "python":
-		return "python3.11"
+		return "node22-typescript"
+	case "javascript":
+		return "node22"
+	case "python", "http-api", "cron-job", "webhook", "hello-world":
+		return "python3.12"
 	default:
-		return "python3.11"
+		return "python3.12"
+	}
+}
+
+// yamlDescription quotes a description for safe embedding in a YAML scalar.
+// Descriptions are developer-supplied template text, but a stray quote or
+// colon would otherwise produce a manifest that fails to parse — which would
+// be an especially confusing first-run failure.
+func yamlDescription(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+}
+
+// entryForTemplate names the file the builder will actually read.
+//
+// The builder defaults to handler.py for Python and index.ts for every JS/TS
+// runtime, but `ff init --template javascript` scaffolds index.js. Declaring
+// `entry:` explicitly means the manifest and the scaffolded file can never
+// drift apart again.
+func entryForTemplate(template string) string {
+	switch template {
+	case "javascript":
+		return "index.js"
+	case "typescript":
+		return "index.ts"
+	default:
+		return "handler.py"
 	}
 }
 
@@ -215,10 +256,13 @@ func getTemplateDescription(template string) string {
 	}
 }
 
+// scheduleForTemplate emits the optional cron schedule block. This used to
+// splice a JSON fragment (`,"schedule": "0 * * * *"`) into a JSONC manifest;
+// the canonical manifest is YAML, so it has to be a YAML mapping.
 func scheduleForTemplate(template string) string {
 	switch template {
 	case "cron-job":
-		return "\n  ,\"schedule\": \"0 * * * *\""
+		return "\nschedule: \"0 * * * *\""
 	default:
 		return ""
 	}

@@ -3,111 +3,154 @@ version: 2
 project_name: ff
 
 before:
-    hooks:
-        - go mod tidy
-        - go generate ./...
+  hooks:
+    - go mod tidy
+    - go generate ./...
 
 builds:
-    - id: ff
-      main: ./cmd/fly
-      binary: ff
-      goos:
-          - linux
-          - darwin
-          - windows
-      goarch:
-          - amd64
-          - arm64
-      ignore:
-          - goos: windows
-            goarch: arm64
-      ldflags:
-          - -s -w
-          - -X github.com/functionfly/ff-cli/internal/version.Version={{ .Version }}
-          - -X github.com/functionfly/ff-cli/internal/version.Commit={{ .Commit }}
-          - -X github.com/functionfly/ff-cli/internal/version.Date={{ .Date }}
-      env:
-          - CGO_ENABLED=0
+  - id: ff
+    main: ./cmd/fly
+    binary: ff
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X github.com/functionfly/ff-cli/internal/version.Version={{ .Version }}
+      - -X github.com/functionfly/ff-cli/internal/version.Commit={{ .Commit }}
+      - -X github.com/functionfly/ff-cli/internal/version.Date={{ .Date }}
+    env:
+      - CGO_ENABLED=0
 
 archives:
-    - id: default
-      formats:
-          - tar.gz
-      name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-      wrap_in_directory: true
-    - id: windows-zip
-      formats:
-          - zip
-      name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-      wrap_in_directory: true
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: true
+  - id: windows-zip
+    formats:
+      - zip
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    wrap_in_directory: true
 
 nfpms:
-    - id: linux-packages
-      package_name: ff
-      maintainer: FunctionFly <support@functionfly.com>
-      homepage: https://functionfly.com
-      description: FunctionFly CLI — Go from idea to global API in under 60 seconds
-      license: Apache-2.0
-      formats:
-          - deb
-          - rpm
-          - apk
-      bindir: /usr/local/bin
+  - id: linux-packages
+    package_name: ff
+    maintainer: FunctionFly <support@functionfly.com>
+    homepage: https://functionfly.com
+    description: FunctionFly CLI — Go from idea to global API in under 60 seconds
+    license: Apache-2.0
+    formats:
+      - deb
+      - rpm
+      - apk
+    bindir: /usr/local/bin
 
 brews:
-    - name: ff
-      repository:
-          owner: functionfly
-          name: homebrew-tap
-          token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-      homepage: https://functionfly.com
-      description: FunctionFly CLI — Go from idea to global API in under 60 seconds
-      license: Apache-2.0
-      ids:
-          - default
-      skip_upload: true
-      install: |
-          bin.install "ff"
+  - name: ff
+    repository:
+      owner: functionfly
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    homepage: https://functionfly.com
+    description: FunctionFly CLI — Go from idea to global API in under 60 seconds
+    license: Apache-2.0
+    ids:
+      - default
+    skip_upload: false
+    install: |
+      bin.install "ff"
 
 checksum:
-    name_template: "checksums.txt"
-    algorithm: sha256
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+# The checksum file is SIGNED with cosign (keyless OIDC against the
+# repository's workflow identity).
+#
+# WHY THIS IS NOT OPTIONAL
+# ------------------------
+# An unsigned `checksums.txt` only defends against CORRUPTION. It does not
+# defend against a COMPROMISED RELEASE: anyone who can write a release
+# asset (a stolen GITHUB_TOKEN, a compromised maintainer account, a
+# compromised Homebrew tap token) can write a checksum file to match a
+# malicious binary. Signing the checksum file against a keyless OIDC
+# identity bound to THIS repository's release workflow means a forged
+# checksum will not verify.
+#
+# The verification side is `scripts/install.sh`, `scripts/install.ps1` and
+# `ff self-update`, all of which must fail CLOSED: a missing signature is a
+# failure, not a warning.
+#
+# Key material: none. Keyless signing uses the GitHub Actions OIDC token,
+# so there is no long-lived private key to leak or rotate. The certificate
+# is published alongside the signature as `checksums.txt.pem`.
+#
+# The cosign public key is discovered from the certificate's Rekor entry;
+# `cosign verify-blob` performs that lookup by default.
+signs:
+  - artifacts: checksum
+    cmd: cosign
+    certificate: "${COSIGN_CERT}"
+    args:
+      - "sign-blob"
+      - "--output-certificate=${COSIGN_CERT}"
+      - "--output-signature=${SIGNATURE}"
+      - "${artifact}"
+    signature: "${SIGNATURE}"
+    ids:
+      - checksum
+
+# The certificate is published next to the signature so a verifier can
+# establish WHICH identity signed the checksum without trusting a local
+# key file.
+extra_files:
+  - glob: "*.pem"
+    name_template: "{{ .ArtifactName }}"
 
 release:
-    github:
-        owner: functionfly
-        name: ff-cli
-    draft: false
-    prerelease: auto
-    name_template: "{{ .Tag }}"
-    header: |
-        ## FunctionFly CLI {{ .Tag }}
+  github:
+    owner: functionfly
+    name: ff-cli
+  draft: false
+  prerelease: auto
+  name_template: "{{ .Tag }}"
+  header: |
+    ## FunctionFly CLI {{ .Tag }}
 
-        Install the latest version:
-        ```bash
-        curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/install.sh | bash
-        ```
+    Install the latest version:
+    ```bash
+    curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/install.sh | bash
+    ```
 
 snapshot:
-    version_template: "{{ incpatch .Version }}-next"
+  version_template: "{{ incpatch .Version }}-next"
 
 changelog:
-    sort: asc
-    use: github
-    filters:
-        exclude:
-            - "^docs:"
-            - "^test:"
-            - "^chore:"
-            - "^ci:"
-            - Merge pull request
-            - Merge branch
-    groups:
-        - title: Features
-          regexp: "^feat"
-          order: 0
-        - title: Bug Fixes
-          regexp: "^fix"
-          order: 1
-        - title: Other Changes
-          order: 999
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+      - Merge pull request
+      - Merge branch
+  groups:
+    - title: Features
+      regexp: "^feat"
+      order: 0
+    - title: Bug Fixes
+      regexp: "^fix"
+      order: 1
+    - title: Other Changes
+      order: 999

@@ -185,10 +185,45 @@ func checkCredentials() DiagnosticResult {
 			Message: "No credentials found",
 		}
 	}
-	return DiagnosticResult{
-		Name:    "Credentials Storage",
-		Status:  "ok",
-		Message: "Credentials accessible",
+
+	// Report WHICH store supplied the token. The credential resolver has an
+	// explicit precedence — profile, FF_TOKEN, keyring, plaintext file — and
+	// the plaintext file is only reachable when it is explicitly enabled.
+	// An operator who cannot see which store is in play cannot tell whether
+	// the session token is sitting in a protected keychain or in a readable
+	// file on disk.
+	source := ActiveCredentialSource()
+	switch source {
+	case SourceFile:
+		return DiagnosticResult{
+			Name:    "Credentials Storage",
+			Status:  "warn",
+			Message: "Credentials accessible — but the token is in the PLAINTEXT file store (set " + allowPlaintextEnv + "=1 to allow this; prefer the OS keychain)",
+		}
+	case SourceEnv:
+		return DiagnosticResult{
+			Name:    "Credentials Storage",
+			Status:  "ok",
+			Message: "Credentials accessible (source: FF_TOKEN environment variable)",
+		}
+	case SourceProfile:
+		return DiagnosticResult{
+			Name:    "Credentials Storage",
+			Status:  "ok",
+			Message: "Credentials accessible (source: active profile, from the OS keyring)",
+		}
+	case SourceKeyring:
+		return DiagnosticResult{
+			Name:    "Credentials Storage",
+			Status:  "ok",
+			Message: "Credentials accessible (source: OS keychain)",
+		}
+	default:
+		return DiagnosticResult{
+			Name:    "Credentials Storage",
+			Status:  "ok",
+			Message: "Credentials accessible",
+		}
 	}
 }
 
