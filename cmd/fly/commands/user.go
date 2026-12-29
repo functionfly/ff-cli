@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -32,16 +33,24 @@ func UserCmd() *cobra.Command {
 	return userCmd
 }
 
+// UserProfile mirrors the GET /v1/users/me response (camelCase dates,
+// "avatar" rather than "avatar_url").
 type UserProfile struct {
-	ID        string          `json:"id"`
-	Username  string          `json:"username"`
-	Email     string          `json:"email"`
-	Provider  string          `json:"provider"`
-	AvatarURL string          `json:"avatar_url,omitempty"`
-	Plan      string          `json:"plan,omitempty"`
-	CreatedAt string          `json:"created_at,omitempty"`
-	UpdatedAt string          `json:"updated_at,omitempty"`
-	Settings  map[string]bool `json:"settings,omitempty"`
+	ID          string `json:"id"`
+	TenantID    string `json:"tenantId,omitempty"`
+	Username    string `json:"username"`
+	Name        string `json:"name,omitempty"`
+	Email       string `json:"email"`
+	Avatar      string `json:"avatar,omitempty"`
+	Plan        string `json:"plan,omitempty"`
+	Bio         string `json:"bio,omitempty"`
+	Location    string `json:"location,omitempty"`
+	Website     string `json:"website,omitempty"`
+	JobTitle    string `json:"jobTitle,omitempty"`
+	CompanyName string `json:"companyName,omitempty"`
+	Role        string `json:"role,omitempty"`
+	CreatedAt   string `json:"createdAt,omitempty"`
+	UpdatedAt   string `json:"updatedAt,omitempty"`
 }
 
 func newUserShowCmd() *cobra.Command {
@@ -86,29 +95,35 @@ func runUserShow(asJSON bool) error {
 	fmt.Println(strings.Repeat("─", 50))
 	fmt.Printf("  ID:       %s\n", profile.ID)
 	fmt.Printf("  Email:    %s\n", profile.Email)
-	fmt.Printf("  Provider: %s\n", profile.Provider)
+	if provider := creds.User.Provider; provider != "" {
+		fmt.Printf("  Provider: %s\n", provider)
+	}
 	if profile.Plan != "" {
 		fmt.Printf("  Plan:     %s\n", planDisplayName(profile.Plan))
-	} else {
+	} else if creds.User.Plan != "" {
 		fmt.Printf("  Plan:     %s\n", planDisplayName(creds.User.Plan))
 	}
-	if profile.AvatarURL != "" {
-		fmt.Printf("  Avatar:   %s\n", profile.AvatarURL)
+	if profile.Avatar != "" {
+		fmt.Printf("  Avatar:   %s\n", profile.Avatar)
+	}
+	if profile.CompanyName != "" {
+		fmt.Printf("  Company:  %s\n", profile.CompanyName)
+	}
+	if profile.Bio != "" {
+		fmt.Printf("  Bio:      %s\n", profile.Bio)
+	}
+	if profile.Website != "" {
+		fmt.Printf("  Website:  %s\n", profile.Website)
+	}
+	if profile.Location != "" {
+		fmt.Printf("  Location: %s\n", profile.Location)
+	}
+	if profile.Role != "" {
+		fmt.Printf("  Role:     %s\n", profile.Role)
 	}
 	fmt.Printf("  Namespace: fx://%s/*\n", profile.Username)
 	if profile.CreatedAt != "" {
 		fmt.Printf("  Created:  %s\n", profile.CreatedAt)
-	}
-
-	if len(profile.Settings) > 0 {
-		fmt.Printf("\n  Settings:\n")
-		for k, v := range profile.Settings {
-			status := "off"
-			if v {
-				status = "on"
-			}
-			fmt.Printf("    %-28s %s\n", k, status)
-		}
 	}
 
 	fmt.Println()
@@ -122,26 +137,28 @@ func newUserUpdateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update",
 		Short: "Update user profile",
-		Long: `Update your username or email. Changing the username will update
-your public namespace (fx://username/*). Some changes may require
-re-authentication.`,
+		Long: `Update your username. Changing the username updates your public
+namespace (fx://username/*). The API does not accept email changes through
+this endpoint — manage your email in the account dashboard.`,
 		Example: `  ff user update --username new-name
-  ff user update --email new@example.com
-  ff user update --username new-name --email new@example.com --json`,
+  ff user update --username new-name --json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runUserUpdate(username, email, asJSON)
 		},
 	}
 	cmd.Flags().StringVar(&username, "username", "", "New username")
-	cmd.Flags().StringVar(&email, "email", "", "New email address")
+	cmd.Flags().StringVar(&email, "email", "", "Not supported by the API (kept for compatibility; returns an error)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON")
 	return cmd
 }
 
 func runUserUpdate(username, email string, asJSON bool) error {
-	if username == "" && email == "" {
-		return fmt.Errorf("specify at least one of --username or --email")
+	if email != "" {
+		return fmt.Errorf("--email is not supported by PATCH /v1/users/me; change your email in the account dashboard")
+	}
+	if username == "" {
+		return fmt.Errorf("specify --username")
 	}
 
 	_, err := requireAuth()
@@ -153,31 +170,25 @@ func runUserUpdate(username, email string, asJSON bool) error {
 		return err
 	}
 
-	body := map[string]interface{}{}
-	if username != "" {
-		body["username"] = username
-	}
-	if email != "" {
-		body["email"] = email
-	}
+	body := map[string]interface{}{"username": username}
 
-	var profile UserProfile
-	if err := client.Patch("/v1/users/me", body, &profile); err != nil {
+	var resp struct {
+		Message string      `json:"message"`
+		User    UserProfile `json:"user"`
+	}
+	if err := client.Patch("/v1/users/me", body, &resp); err != nil {
 		return fmt.Errorf("could not update profile: %w", err)
 	}
 
 	if asJSON || WantJSON() {
-		printJSON(profile)
+		printJSON(resp)
 		return nil
 	}
 
 	fmt.Printf("✅ Profile updated\n")
-	if username != "" {
-		fmt.Printf("   Username:  %s\n", profile.Username)
-		fmt.Printf("   Namespace: fx://%s/*\n", profile.Username)
-	}
-	if email != "" {
-		fmt.Printf("   Email:     %s\n", profile.Email)
+	if resp.User.Username != "" {
+		fmt.Printf("   Username:  %s\n", resp.User.Username)
+		fmt.Printf("   Namespace: fx://%s/*\n", resp.User.Username)
 	}
 	return nil
 }
@@ -199,12 +210,16 @@ func newUserSettingsCmd() *cobra.Command {
 	return cmd
 }
 
-type UserSettings struct {
-	EmailNotifications bool `json:"email_notifications"`
-	MarketingEmails    bool `json:"marketing_emails"`
-	PublicProfile      bool `json:"public_profile"`
-	TwoFactor          bool `json:"two_factor"`
-	WebhooksEnabled    bool `json:"webhooks_enabled"`
+// UserSettingsResponse mirrors GET /v1/users/me/settings.
+type UserSettingsResponse struct {
+	ID        string                 `json:"id"`
+	Username  string                 `json:"username"`
+	Name      string                 `json:"name,omitempty"`
+	Email     string                 `json:"email,omitempty"`
+	Avatar    string                 `json:"avatar,omitempty"`
+	Bio       string                 `json:"bio,omitempty"`
+	CreatedAt string                 `json:"createdAt,omitempty"`
+	Settings  map[string]interface{} `json:"settings"`
 }
 
 func runUserSettings(asJSON bool) error {
@@ -217,23 +232,45 @@ func runUserSettings(asJSON bool) error {
 		return err
 	}
 
-	var settings UserSettings
-	if err := client.Get("/v1/users/me/settings", &settings); err != nil {
+	var payload UserSettingsResponse
+	if err := client.Get("/v1/users/me/settings", &payload); err != nil {
 		return fmt.Errorf("could not fetch settings: %w", err)
 	}
 
 	if asJSON || WantJSON() {
-		printJSON(settings)
+		printJSON(payload)
 		return nil
 	}
 
 	fmt.Printf("\n⚙️  Account Settings\n")
 	fmt.Println(strings.Repeat("─", 50))
-	fmt.Printf("  Email notifications:  %s\n", boolLabel(settings.EmailNotifications))
-	fmt.Printf("  Marketing emails:     %s\n", boolLabel(settings.MarketingEmails))
-	fmt.Printf("  Public profile:       %s\n", boolLabel(settings.PublicProfile))
-	fmt.Printf("  Two-factor auth:      %s\n", boolLabel(settings.TwoFactor))
-	fmt.Printf("  Webhooks:             %s\n", boolLabel(settings.WebhooksEnabled))
+	if payload.Username != "" {
+		fmt.Printf("  Username: %s\n", payload.Username)
+	}
+	if payload.Email != "" {
+		fmt.Printf("  Email:    %s\n", payload.Email)
+	}
+	if len(payload.Settings) > 0 {
+		fmt.Println()
+		keys := make([]string, 0, len(payload.Settings))
+		for k := range payload.Settings {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			v := payload.Settings[k]
+			var shown string
+			switch tv := v.(type) {
+			case bool:
+				shown = boolLabel(tv)
+			case string:
+				shown = tv
+			default:
+				shown = fmt.Sprintf("%v", v)
+			}
+			fmt.Printf("  %-30s %s\n", k, shown)
+		}
+	}
 	fmt.Printf("\n  Manage settings at: https://functionfly.com/settings\n")
 	fmt.Println()
 	return nil

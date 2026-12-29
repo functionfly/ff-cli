@@ -159,6 +159,10 @@ paths reappear.
     commit hash.
   - `ff time-machine` maps to real versioning routes (`/v1/functions/{id}/versions`,
     `compare`, `rollback`).
+- `ff user update --email` now returns an error: `PATCH /v1/users/me` does not
+  accept email changes. `ff user show` and `ff user settings` now decode the
+  real `/v1/users/me` response (`avatar`, camelCase dates, nested `settings`
+  map) instead of printing empty fields and false "off" toggles.
 - `ff canary resume` now requires `--traffic <1-100>`. Resuming without
   knowing the previous percentage is ambiguous, and the old form silently
   picked one.
