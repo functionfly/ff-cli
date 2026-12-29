@@ -155,14 +155,16 @@ func TestValidateRules(t *testing.T) {
 // rejected nothing else, so a project could pass `ff validate` and then fail
 // at publish.
 func TestRuntimeList_MatchesBackendPublishGate(t *testing.T) {
-	// Runtimes the backend accepts for publication, transcribed 2026-10.
+	// Runtimes the backend accepts for publication, transcribed 2026-12 from
+	// functionfly/internal/runtimetypes/validate.go (Publishable: true and not
+	// deprecated).
 	wantPublishable := []string{
 		"bun", "c", "cpp", "deno", "fly-ai", "fly-machines", "flypy", "go",
-		"java", "kotlin", "kotlin-wasm", "mruby", "node-lite", "node22",
-		"node22-typescript", "node24", "prism", "python-light", "python-microvm",
+		"gvisor", "java", "kotlin", "kotlin-wasm", "node-lite", "node22",
+		"node22-typescript", "node24", "python-light", "python-microvm",
 		"python3.11", "python3.12", "python3.13", "python3.14", "ruby",
 		"ruby-wasm", "ruby3.3", "rust", "rust-daemon", "sar", "swift",
-		"swift-wasm", "swift6.0", "typescript", "typescript-wasm", "wasm", "zig",
+		"swift-wasm", "swift6.4", "typescript", "typescript-wasm", "wasm", "zig",
 	}
 
 	for _, rt := range wantPublishable {

@@ -86,8 +86,8 @@ type BuildAPIResponse struct {
 // [INFO]/[WARN] lines into --json and table output.
 type nopBuildLogger struct{}
 
-func (nopBuildLogger) Infof(string, ...interface{})  {}
-func (nopBuildLogger) Warnf(string, ...interface{})  {}
+func (nopBuildLogger) Infof(string, ...interface{}) {}
+func (nopBuildLogger) Warnf(string, ...interface{}) {}
 
 func runBuild(sourceDir, outputDir, signKeyPath string, force, dryRun, asJSON bool, maxSizeMB int, verbose bool) error {
 	verboseLog := func(format string, a ...interface{}) {

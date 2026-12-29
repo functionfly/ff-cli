@@ -104,6 +104,7 @@ var publishableRuntimes = map[string]bool{
 	"python3.14":     true,
 	"python-light":   true,
 	"python-microvm": true,
+	"gvisor":         true,
 	// Ruby
 	"ruby":      true,
 	"ruby3.3":   true,
@@ -114,7 +115,7 @@ var publishableRuntimes = map[string]bool{
 	"c":           true,
 	"cpp":         true,
 	"swift":       true,
-	"swift6.0":    true,
+	"swift6.4":    true,
 	"kotlin":      true,
 	"kotlin-wasm": true,
 	"java":        true,
@@ -127,8 +128,6 @@ var publishableRuntimes = map[string]bool{
 	"fly-machines": true,
 	"rust-daemon":  true,
 	"sar":          true,
-	"prism":        true,
-	"mruby":        true,
 }
 
 // locallyBuildableRuntimes is the subset `localbuild.BuildPackage` can

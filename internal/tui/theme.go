@@ -112,7 +112,7 @@ func Colorize(color, s string) string {
 		return s
 	}
 }
-func Dim(s string) string     { return paint(styleDim, s) }
+func Dim(s string) string { return paint(styleDim, s) }
 
 // Bold returns s in bold neon green — used for command names and emphasis.
 func Bold(s string) string {

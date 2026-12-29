@@ -49,11 +49,11 @@ Examples:
 				manifest = m
 
 				inspectResult = &InspectOutput{
-					Source:     path,
-					Type:       "binary",
-					Format:     "ffbin",
+					Source:        path,
+					Type:          "binary",
+					Format:        "ffbin",
 					SchemaVersion: binary.SchemaVersion,
-					HasSignature: binary.Signature != [64]byte{},
+					HasSignature:  binary.Signature != [64]byte{},
 				}
 
 				if binary.Header.CreatedAt > 0 {
@@ -252,32 +252,32 @@ func isBinaryFile(path string) bool {
 }
 
 type InspectOutput struct {
-	Source           string                                  `json:"source"`
-	Type             string                                  `json:"type"`
-	Format           string                                  `json:"format"`
-	SchemaVersion    uint32                                  `json:"schema_version,omitempty"`
-	PublisherID      string                                  `json:"publisher_id"`
-	CertificateID    string                                  `json:"certificate_id"`
-	SigningAlgorithm string                                  `json:"signing_algorithm,omitempty"`
-	KeyID            string                                  `json:"key_id,omitempty"`
-	ArtifactTypes    []securitymanifest.ArtifactType         `json:"artifact_types,omitempty"`
-	IntegrityAlgo    string                                  `json:"integrity_algorithm,omitempty"`
-	ArtifactHash     string                                  `json:"artifact_hash,omitempty"`
-	RiskLevel        string                                  `json:"risk_level"`
-	NetworkOutbound  string                                  `json:"network_outbound"`
-	NetworkInbound   string                                  `json:"network_inbound"`
-	SecretsAccess    string                                  `json:"secrets_access"`
-	SandboxType      string                                  `json:"sandbox_type"`
-	IsolationLevel   string                                  `json:"isolation_level"`
-	Telemetry        bool                                    `json:"telemetry"`
-	AuditLogs        bool                                    `json:"audit_logs"`
+	Source           string                                     `json:"source"`
+	Type             string                                     `json:"type"`
+	Format           string                                     `json:"format"`
+	SchemaVersion    uint32                                     `json:"schema_version,omitempty"`
+	PublisherID      string                                     `json:"publisher_id"`
+	CertificateID    string                                     `json:"certificate_id"`
+	SigningAlgorithm string                                     `json:"signing_algorithm,omitempty"`
+	KeyID            string                                     `json:"key_id,omitempty"`
+	ArtifactTypes    []securitymanifest.ArtifactType            `json:"artifact_types,omitempty"`
+	IntegrityAlgo    string                                     `json:"integrity_algorithm,omitempty"`
+	ArtifactHash     string                                     `json:"artifact_hash,omitempty"`
+	RiskLevel        string                                     `json:"risk_level"`
+	NetworkOutbound  string                                     `json:"network_outbound"`
+	NetworkInbound   string                                     `json:"network_inbound"`
+	SecretsAccess    string                                     `json:"secrets_access"`
+	SandboxType      string                                     `json:"sandbox_type"`
+	IsolationLevel   string                                     `json:"isolation_level"`
+	Telemetry        bool                                       `json:"telemetry"`
+	AuditLogs        bool                                       `json:"audit_logs"`
 	Certifications   []securitymanifest.ComplianceCertification `json:"certifications,omitempty"`
-	DataRegions      []securitymanifest.DataRegion            `json:"data_regions,omitempty"`
-	HasSignature     bool                                    `json:"has_signature,omitempty"`
-	CreatedAt        time.Time                               `json:"created_at,omitempty"`
-	ExpiresAt        time.Time                               `json:"expires_at,omitempty"`
-	Manifest         *securitymanifest.SecurityManifest       `json:"manifest,omitempty"`
-	Binary           *BinaryInfo                             `json:"binary,omitempty"`
+	DataRegions      []securitymanifest.DataRegion              `json:"data_regions,omitempty"`
+	HasSignature     bool                                       `json:"has_signature,omitempty"`
+	CreatedAt        time.Time                                  `json:"created_at,omitempty"`
+	ExpiresAt        time.Time                                  `json:"expires_at,omitempty"`
+	Manifest         *securitymanifest.SecurityManifest         `json:"manifest,omitempty"`
+	Binary           *BinaryInfo                                `json:"binary,omitempty"`
 }
 
 type BinaryInfo struct {

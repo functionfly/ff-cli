@@ -132,6 +132,33 @@ paths reappear.
 
 ### Breaking
 
+- **Commands rewritten against the platform's real request and response
+  contracts.** Each of these previously called invented paths, sent invented
+  payloads, or decoded the wrong response shape:
+  - `ff billing` is now `show`, `usage`, `plans`, `portal`, `cancel` backed by
+    `/v1/billing/*`. The non-existent `upgrade`/`downgrade` commands are gone;
+    plan changes go through `ff billing portal`.
+  - `ff notify` is now `ff notifications` (alias `notify`): in-app
+    notifications (`list`, `unread`, `read`, `read-all`, `archive`, `delete`).
+    The webhook-management subcommands had no server API and were removed.
+  - `ff state` now addresses tenant state containers (`list`, `create`, `get`,
+    `set`, `delete`, `remove`). Values are JSON objects (scalars are wrapped as
+    `{"value": ...}`, `--raw` unwraps); container-scoped subcommands removed.
+  - `ff analytics` reports the platform's per-function metrics
+    (`--series --period` for the latency series); the invented
+    comparison/dimension flags were removed.
+  - `ff dna` exposes real DNA provenance (`--evolution`, `--verify`); the
+    invented mutations/variants views were removed. The DNA routes are
+    registered only when the platform enables `FUNCTION_DNA_ENABLED=true`.
+  - `ff logs` decodes the `{"logs": [...]}` envelope, runs `--level`,
+    `--region`, `--source`, `--since/--from` and `--grep` client-side, and
+    implements `--follow` as 3-second polling (the platform has no log stream).
+  - `ff exec-history` reads `/v1/dev/executions`.
+  - `ff rollback` targets the versioning API by function ID; `--to <commit>`
+    is rejected with an explanation because platform versions carry no git
+    commit hash.
+  - `ff time-machine` maps to real versioning routes (`/v1/functions/{id}/versions`,
+    `compare`, `rollback`).
 - `ff canary resume` now requires `--traffic <1-100>`. Resuming without
   knowing the previous percentage is ambiguous, and the old form silently
   picked one.
@@ -141,15 +168,29 @@ paths reappear.
 
 ### Added
 
-- `ff runtimes` lists the publishable runtimes, kept in parity with the
-  backend registry by a contract test.
+- `ff runtimes` lists the publishable runtimes straight from the platform's
+  canonical registry (`GET /v1/registry/runtimes`), with `--json` and
+  `--include-deprecated`.
 - `ff validate --format json` exits non-zero on failure so CI can gate on it.
+- Merged upstream v1.1.0–v1.1.3: the `ff implant`/`ff fci` command suite,
+  vault commands, and the extra function-management commands, with their
+  request paths and payloads re-verified against the platform route table
+  and handlers.
 
 ### Internal
 
 - CI installs `golangci-lint` v2 (`v2.12.2`). The pinned v1.62 could not parse
   the v2 config schema, so the lint job errored out on every run before
   linting anything. `.golangci.yml` was migrated to the v2 schema.
+- **`writeFileAtomic` failed every overwrite on Windows.** It returned an
+  `ErrAtomicWriteReplaced` sentinel after a successful rename, breaking
+  `ff fmt`, `ff alias unset`, profile selection and credential saves on
+  Windows.
+- **Legacy profile tokens were never migrated out of `profiles.yaml`.**
+  `ProfileEntry.Token` is excluded from YAML marshalling (so it can never be
+  written back), which also made the normal unmarshal skip the legacy `token:`
+  key, so the migration path never saw it. The loader now reads the legacy key
+  through a separate shape and moves it into the keyring.
 - CI and release test timeouts raised from 120s to 600s. The suite exceeded
   120s wall under `-race`, so both workflows were panicking on timeout.
 - The release workflow runs tests and vet before building.
@@ -207,6 +248,90 @@ paths reappear.
 - Compile python / rust / go all use one consistent `-v` sourced from the global `VerboseMode`
 - `parseEnvBytes` handles multi-line quoted values and preserves `#!`-style shebangs
 - `dev:reset` / `dev:clean` colon-syntax commands kept as aliases of proper `dev reset` / `dev clean` subcommands
+
+## v1.1.1 — 2026-07-24 (upstream)
+
+### New Commands
+
+- **`ff fci` (alias `ff implant`)** — capability implant suite:
+  - `init` — Initialize a new implant
+  - `build` — Build an implant from source
+  - `sign` — Sign an implant
+  - `publish` — Publish an implant
+  - `validate` — Validate an implant manifest
+  - `list` — List available implants
+  - `diff` — Compare implant versions
+
+### Bug Fixes
+
+- Fixed homebrew tap URL from `functionfly/tap` to `functionfly/homebrew-tap`
+- Fixed GitHub URLs from `functionfly/fly` to `functionfly/ff-cli`
+
+---
+
+## v1.1.0 — 2026-07-01 (upstream)
+
+### New Commands
+
+- **`ff list`** — List all deployed functions with `--all` flag
+- **`ff search`** — Search the public function registry by keyword, runtime, or tag
+- **`ff run`** — Execute a deployed function directly from the CLI (`--input`, `--file`, `--method`, `--header`)
+- **`ff delete`** — Delete a deployed function with confirmation prompt
+- **`ff function info`** — Show detailed function metadata and configuration
+- **`ff analytics`** — Rich analytics with period comparison and dimension breakdown (`--period`, `--compare`, `--dimension`)
+- **`ff exec-history`** — View past function executions with status and latency filtering
+- **`ff embed`** — Generate SDK code snippets for calling a function in multiple languages (`--lang`)
+- **`ff dna`** — View function DNA, mutations, and variant lineage
+- **`ff trust`** — View trust scores and verify function integrity
+- **`ff time-machine`** — Replay and inspect past function states (`list`, `replay`, `diff`, `inspect`)
+- **`ff state`** — Function state KV store with full CRUD (`list`, `get`, `set`, `delete`, `clear`, `export`, `import`)
+- **`ff user`** — Manage user profile (`show`, `update`, `settings`)
+- **`ff billing`** — Manage billing and plan (`show`, `upgrade`, `downgrade`, `usage`)
+- **`ff apps`** — Manage applications (`list`, `create`, `get`, `update`, `delete`)
+- **`ff api-keys`** — Manage API keys for CI/CD (`list`, `create`, `rotate`, `revoke`)
+- **`ff notify`** — Webhook notification management (`list`, `create`, `update`, `delete`, `test`)
+
+### Enhanced Commands
+
+- **`ff deploy`** — `--env-file <path>` applies env vars before publishing, `--canary <N>` starts a canary deployment, `--dry-run` validates without publishing, `--skip-type-check` skips TypeScript type checking
+- **`ff env`** — New subcommands: `apply` (set env vars from a `.env` file) and `import` (JSON or shell format)
+- **`ff logs`** — New filtering options: `--level`, `--request-id`, `--since`
+- **`ff login`** — Simplified OAuth flow (removed invite-code requirement)
+
+### Vault (Enterprise Secrets Management)
+
+The encrypted secrets vault includes subcommand groups:
+
+- **`ff vault secrets`** — Full secret lifecycle (create, rotate, bulk-delete, export)
+- **`ff vault tokens`** — Access token management for secrets
+- **`ff vault versions`** — Secret version history with diff and rollback
+- **`ff vault audit`** — Audit log querying and export (JSON, CSV, CEF)
+- **`ff vault namespaces`** — Organize secrets into hierarchical namespaces
+- **`ff vault dynamic`** — On-demand database credentials with lease management
+- **`ff vault shares`** — Cross-tenant secret sharing with permission controls
+- **`ff vault rbac`** — Role-based access control for vault operations
+- **`ff vault config`** — Security configuration (MFA, SSO, break-glass, escrow, cache)
+
+### Global Changes
+
+- Added `--yes` / `-y` flag to skip confirmation prompts on all commands
+- All new commands support `--json` output for CI/CD integration
+
+### Bug Fixes
+
+- Fixed `ff login` OAuth flow — switched from POST to GET for `/auth/oauth/url`
+- Fixed install script handling goreleaser-wrapped directory structure
+- Replaced deprecated `wasm32-wasi` target with `wasm32-wasip1` in CI
+- Fixed Windows test compatibility for permissions, timeout, and credentials
+- Fixed install script URL construction for darwin/windows archives
+- Updated GitHub Actions for Node 24 support
+
+### Infrastructure
+
+- Added native bundler for improved build performance
+- Expanded dependency detection in the bundler system
+
+---
 
 ## 1.2.0 (2026-04-12)
 

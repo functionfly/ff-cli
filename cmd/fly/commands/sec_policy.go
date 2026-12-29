@@ -85,11 +85,11 @@ Examples:
 			violations := policy.Evaluate(manifest)
 
 			result := &PolicyEvalResult{
-				PolicyName:  policy.Name,
+				PolicyName: policy.Name,
 				PolicyVer:  policy.Version,
-				Manifest:    manifestPath,
-				Allowed:     len(violations) == 0,
-				Violations:  violations,
+				Manifest:   manifestPath,
+				Allowed:    len(violations) == 0,
+				Violations: violations,
 				RuleCount:  len(policy.Rules),
 			}
 
@@ -157,10 +157,10 @@ Examples:
 
 			result := &PolicyValidateResult{
 				PolicyName: policy.Name,
-				PolicyVer: policy.Version,
-				Valid:     true,
-				RuleCount: len(policy.Rules),
-				Rules:     make([]PolicyRuleInfo, len(policy.Rules)),
+				PolicyVer:  policy.Version,
+				Valid:      true,
+				RuleCount:  len(policy.Rules),
+				Rules:      make([]PolicyRuleInfo, len(policy.Rules)),
 			}
 
 			for i, rule := range policy.Rules {
@@ -206,20 +206,20 @@ Examples:
 }
 
 type PolicyEvalResult struct {
-	PolicyName  string                              `json:"policy_name"`
-	PolicyVer   string                              `json:"policy_version"`
-	Manifest    string                              `json:"manifest"`
-	Allowed     bool                                `json:"allowed"`
-	Violations  []securitymanifest.PolicyViolation  `json:"violations,omitempty"`
-	RuleCount   int                                `json:"rule_count"`
+	PolicyName string                             `json:"policy_name"`
+	PolicyVer  string                             `json:"policy_version"`
+	Manifest   string                             `json:"manifest"`
+	Allowed    bool                               `json:"allowed"`
+	Violations []securitymanifest.PolicyViolation `json:"violations,omitempty"`
+	RuleCount  int                                `json:"rule_count"`
 }
 
 type PolicyValidateResult struct {
-	PolicyName string          `json:"policy_name"`
-	PolicyVer  string         `json:"policy_version"`
-	Valid     bool            `json:"valid"`
-	RuleCount int            `json:"rule_count"`
-	Rules     []PolicyRuleInfo `json:"rules"`
+	PolicyName string           `json:"policy_name"`
+	PolicyVer  string           `json:"policy_version"`
+	Valid      bool             `json:"valid"`
+	RuleCount  int              `json:"rule_count"`
+	Rules      []PolicyRuleInfo `json:"rules"`
 }
 
 type PolicyRuleInfo struct {

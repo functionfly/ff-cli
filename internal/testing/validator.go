@@ -9,6 +9,23 @@ import (
 	"github.com/functionfly/ff-cli/internal/manifest"
 )
 
+// publishableRuntimes is the set of runtime strings the backend publish gate
+// accepts (functionfly/internal/runtimetypes/validate.go: Publishable true and
+// not deprecated).
+var publishableRuntimes = []string{
+	"node22", "node24", "node-lite", "bun", "deno",
+	"node22-typescript", "typescript", "typescript-wasm", "wasm",
+	"python3.12", "python3.13", "python3.14", "python3.11",
+	"python-light", "gvisor", "python-microvm",
+	"ruby", "ruby3.3", "ruby-wasm",
+	"rust", "rust-daemon", "go", "c", "cpp", "zig",
+	"kotlin", "kotlin-wasm", "java",
+	"swift", "swift6.4", "swift-wasm",
+	"flypy", "fly-ai", "fly-machines", "sar",
+}
+
+func publishableRuntimeList() []string { return publishableRuntimes }
+
 // Validator handles function validation
 type Validator struct {
 	manifest *manifest.Manifest
@@ -45,8 +62,10 @@ func (v *Validator) ValidateManifest() ValidationResult {
 		}
 	}
 
-	// Check for valid runtime
-	validRuntimes := []string{"node18", "node20", "python3.11", "deno", "bun", "rust", "browser-wasm"}
+	// Check for valid runtime. Mirrors the backend's canonical registry
+	// (functionfly/internal/runtimetypes/validate.go, Publishable: true and
+	// not deprecated).
+	validRuntimes := publishableRuntimeList()
 	isValidRuntime := false
 	for _, runtime := range validRuntimes {
 		if v.manifest.Runtime == runtime {
@@ -74,7 +93,7 @@ func (v *Validator) ValidateManifest() ValidationResult {
 func (v *Validator) ValidateRuntime() ValidationResult {
 	// Check if runtime files exist
 	switch v.manifest.Runtime {
-	case "node18", "node20", "deno", "bun":
+	case "node22", "node24", "node-lite", "deno", "bun", "node22-typescript", "typescript", "typescript-wasm":
 		if !fileExists("package.json") {
 			return ValidationResult{
 				Check:   "Runtime: Node.js",
@@ -82,7 +101,7 @@ func (v *Validator) ValidateRuntime() ValidationResult {
 				Message: "package.json not found for Node.js runtime",
 			}
 		}
-	case "python3.11":
+	case "python3.11", "python3.12", "python3.13", "python3.14", "python-light", "python-microvm", "gvisor", "fly-ai":
 		pythonFiles := []string{"requirements.txt", "pyproject.toml", "setup.py"}
 		found := false
 		for _, file := range pythonFiles {
@@ -98,7 +117,7 @@ func (v *Validator) ValidateRuntime() ValidationResult {
 				Message: "no Python dependency file found (requirements.txt, pyproject.toml, or setup.py)",
 			}
 		}
-	case "rust":
+	case "rust", "rust-daemon", "sar":
 		if !fileExists("Cargo.toml") {
 			return ValidationResult{
 				Check:   "Runtime: Rust",
@@ -118,7 +137,7 @@ func (v *Validator) ValidateRuntime() ValidationResult {
 // ValidateDependencies validates function dependencies
 func (v *Validator) ValidateDependencies() ValidationResult {
 	switch v.manifest.Runtime {
-	case "node18", "node20", "deno", "bun":
+	case "node22", "node24", "node-lite", "deno", "bun", "node22-typescript", "typescript", "typescript-wasm":
 		if !fileExists("package.json") {
 			return ValidationResult{
 				Check:   "Dependencies: Node.js",
@@ -126,7 +145,7 @@ func (v *Validator) ValidateDependencies() ValidationResult {
 				Message: "package.json not found",
 			}
 		}
-	case "python3.11":
+	case "python3.11", "python3.12", "python3.13", "python3.14", "python-light", "python-microvm", "gvisor", "fly-ai":
 		pythonDepsFound := false
 		pythonDepFiles := []string{"requirements.txt", "pyproject.toml", "setup.py"}
 		for _, file := range pythonDepFiles {
@@ -210,16 +229,14 @@ func (v *Validator) ValidateStrict() []ValidationResult {
 // getEntryPoint returns the expected entry point file for the runtime
 func (v *Validator) getEntryPoint() string {
 	switch v.manifest.Runtime {
-	case "node18", "node20", "deno":
+	case "node22", "node24", "node-lite", "deno":
 		return "index.js"
-	case "bun":
+	case "bun", "node22-typescript", "typescript", "typescript-wasm":
 		return "index.ts"
-	case "python3.11":
+	case "python3.11", "python3.12", "python3.13", "python3.14", "python-light", "python-microvm", "gvisor", "fly-ai":
 		return "main.py"
-	case "rust":
+	case "rust", "rust-daemon", "sar":
 		return "src/lib.rs"
-	case "browser-wasm":
-		return "index.js"
 	default:
 		return ""
 	}

@@ -125,7 +125,7 @@ func TestSecInspect(t *testing.T) {
 		Version: "1.0",
 		Identity: &securitymanifest.Identity{
 			Publisher: &securitymanifest.Publisher{
-				ID:         "org://test",
+				ID:          "org://test",
 				Certificate: "cert123",
 			},
 			Signing: &securitymanifest.Signing{
@@ -211,7 +211,7 @@ func TestSecPolicyEvaluate(t *testing.T) {
 		Version: "1.0",
 		Identity: &securitymanifest.Identity{
 			Publisher: &securitymanifest.Publisher{
-				ID:         "org://verified",
+				ID:          "org://verified",
 				Certificate: "cert123",
 			},
 		},
@@ -329,7 +329,7 @@ func TestSecVerify(t *testing.T) {
 		Version: "1.0",
 		Identity: &securitymanifest.Identity{
 			Publisher: &securitymanifest.Publisher{
-				ID:         "org://test",
+				ID:          "org://test",
 				Certificate: "cert123",
 			},
 		},

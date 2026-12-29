@@ -10,7 +10,7 @@ import (
 )
 
 func validManifest() *manifest.Manifest {
-	return &manifest.Manifest{Name: "slugify", Version: "1.0.0", Runtime: "node20"}
+	return &manifest.Manifest{Name: "slugify", Version: "1.0.0", Runtime: "node22"}
 }
 
 func TestValidateManifestPasses(t *testing.T) {
@@ -23,8 +23,8 @@ func TestValidateManifestPasses(t *testing.T) {
 
 func TestValidateManifestMissingFields(t *testing.T) {
 	cases := []struct {
-		name     string
-	 mutate   func(*manifest.Manifest)
+		name      string
+		mutate    func(*manifest.Manifest)
 		wantCheck string
 	}{
 		{"no name", func(m *manifest.Manifest) { m.Name = "" }, "Manifest: Name"},
@@ -53,7 +53,7 @@ func TestValidateManifestInvalidRuntime(t *testing.T) {
 	if res.Passed {
 		t.Fatal("cobol77 must not validate")
 	}
-	for _, want := range []string{"cobol77", "node20", "python3.11"} {
+	for _, want := range []string{"cobol77", "node22", "python3.12"} {
 		if !strings.Contains(res.Message, want) {
 			t.Errorf("message %q should mention %q", res.Message, want)
 		}
@@ -98,7 +98,7 @@ func TestValidateRuntimeNodeRequiresPackageJSON(t *testing.T) {
 
 func TestValidateRuntimePythonAcceptsAnyDepFile(t *testing.T) {
 	m := validManifest()
-	m.Runtime = "python3.11"
+	m.Runtime = "python3.12"
 
 	chdirProject(t, map[string]string{})
 	if res := NewValidator(m).ValidateRuntime(); res.Passed {
@@ -147,7 +147,7 @@ func TestValidateDependenciesMirrorsRuntimeFiles(t *testing.T) {
 
 func TestValidateStrictDetectsSensitiveFilesAndMissingEntry(t *testing.T) {
 	chdirProject(t, map[string]string{
-		".env":       "SECRET=1\n",
+		".env":         "SECRET=1\n",
 		"secrets.json": "{}",
 	})
 
@@ -167,7 +167,7 @@ func TestValidateStrictDetectsSensitiveFilesAndMissingEntry(t *testing.T) {
 		t.Error(".env/secrets.json presence must flag sensitive-files check")
 	}
 	if !sawEntry {
-		t.Error("missing index.js for node20 must flag entry-point check")
+		t.Error("missing index.js for node22 must flag entry-point check")
 	}
 }
 
@@ -207,9 +207,9 @@ func TestFindLargeFiles(t *testing.T) {
 
 func TestGetEntryPointByRuntime(t *testing.T) {
 	cases := map[string]string{
-		"node18": "index.js", "node20": "index.js", "deno": "index.js",
-		"bun": "index.ts", "python3.11": "main.py", "rust": "src/lib.rs",
-		"browser-wasm": "index.js",
+		"node22": "index.js", "node24": "index.js", "deno": "index.js",
+		"bun": "index.ts", "python3.12": "main.py", "rust": "src/lib.rs",
+		"node22-typescript": "index.ts",
 	}
 	for runtime, want := range cases {
 		m := validManifest()

@@ -23,17 +23,17 @@ type TrustRevokeRequest struct {
 
 // TrustRevokeResponse is the JSON body returned from the revoke endpoint.
 type TrustRevokeResponse struct {
-	ID               string `json:"id"`
-	RevocationID     string `json:"revocation_id"`
-	FunctionID       string `json:"function_id"`
-	FunctionAuthor   string `json:"function_author"`
-	FunctionName     string `json:"function_name"`
-	Reason           string `json:"reason"`
-	Severity         string `json:"severity"`
-	Status           string `json:"status"`
-	RevocationType   string `json:"revocation_type"`
-	RevokedAt        string `json:"revoked_at"`
-	RevokedByType    string `json:"revoked_by_type"`
+	ID             string `json:"id"`
+	RevocationID   string `json:"revocation_id"`
+	FunctionID     string `json:"function_id"`
+	FunctionAuthor string `json:"function_author"`
+	FunctionName   string `json:"function_name"`
+	Reason         string `json:"reason"`
+	Severity       string `json:"severity"`
+	Status         string `json:"status"`
+	RevocationType string `json:"revocation_type"`
+	RevokedAt      string `json:"revoked_at"`
+	RevokedByType  string `json:"revoked_by_type"`
 }
 
 // revokeReasonCodes is the closed set the backend validates `reason` against
@@ -168,14 +168,14 @@ func runTrustRevoke(args []string, reason, tier, severity, details string, yes b
 
 	if WantJSON() {
 		printJSON(map[string]any{
-			"function":       fmt.Sprintf("%s/%s", author, name),
-			"function_id":    fn.ID,
-			"revocation_id":  resp.RevocationID,
-			"previous_tier":  previousTier,
-			"reason":         reason,
-			"severity":       severity,
-			"status":         resp.Status,
-			"revoked_at":     revokedAt,
+			"function":      fmt.Sprintf("%s/%s", author, name),
+			"function_id":   fn.ID,
+			"revocation_id": resp.RevocationID,
+			"previous_tier": previousTier,
+			"reason":        reason,
+			"severity":      severity,
+			"status":        resp.Status,
+			"revoked_at":    revokedAt,
 		})
 		return nil
 	}

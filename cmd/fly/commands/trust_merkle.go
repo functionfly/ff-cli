@@ -82,9 +82,9 @@ attestation signatures externally.`,
 }
 
 type PublicKeyResponse struct {
-	PublicKey  string `json:"public_key"`
-	KeyID      string `json:"key_id"`
-	Algorithm  string `json:"algorithm"`
+	PublicKey   string `json:"public_key"`
+	KeyID       string `json:"key_id"`
+	Algorithm   string `json:"algorithm"`
 	KeyEncoding string `json:"key_encoding"`
 }
 

@@ -127,7 +127,7 @@ func runProjectMigrate(sourcePath string, dryRun bool, outputDir string) error {
 		return err
 	}
 
-	fmt.Println("\n" + tui.Neon(tui.GlyphOK + " Migration complete"))
+	fmt.Println("\n" + tui.Neon(tui.GlyphOK+" Migration complete"))
 	fmt.Printf("  Output: %s/%s.ffproj\n", outputDir, projName)
 
 	return nil

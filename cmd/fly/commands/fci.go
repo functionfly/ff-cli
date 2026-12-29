@@ -40,6 +40,8 @@ Examples:
 		NewFCIStatusCmd(),
 		NewFCIRemoveCmd(),
 		NewFCIUpdateCmd(),
+		NewImplantListCmd(),
+		NewImplantDiffCmd(),
 	)
 	return cmd
 }

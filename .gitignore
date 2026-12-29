@@ -3,10 +3,17 @@
 /dist/
 *.exe
 *.test
+ff
+ffly
+ff_linux_amd64
+ff_darwin_amd64
+ff_darwin_arm64
+ff_windows_amd64.exe
 
 # Build artifacts
 bin/
 sbom.spdx.json
+build/
 
 # Go workspace
 /vendor/
@@ -22,6 +29,7 @@ go.work.sum
 *.swp
 *.swo
 *~
+AGENTS.md
 
 # OS
 .DS_Store
@@ -52,3 +60,19 @@ __pycache__/
 # Scratch output from local drills.
 /artifacts/
 /my-agent/
+
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Node (Nx monorepo)
+/node_modules/
+
+# Build staging
+build/staging/
+
+# Kilo
+kilo/

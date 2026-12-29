@@ -28,10 +28,10 @@ type AliasesFile struct {
 }
 
 var (
-	aliasesMu       sync.Mutex
-	aliasesCache    AliasesFile
-	aliasesPathFn   = defaultAliasesPath
-	aliasesLoaded   bool
+	aliasesMu     sync.Mutex
+	aliasesCache  AliasesFile
+	aliasesPathFn = defaultAliasesPath
+	aliasesLoaded bool
 )
 
 func defaultAliasesPath() (string, error) {

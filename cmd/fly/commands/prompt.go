@@ -2,6 +2,8 @@ package commands
 
 import (
 	"bufio"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -177,10 +179,41 @@ func schemeFor(u *url.URL) string {
 	return "https"
 }
 
+// expiryFromJWT extracts the `exp` claim from a JWT access token. The signature
+// is NOT verified here — the API verifies it on every request; the CLI only
+// uses `exp` to know when to refresh/require a new login.
+func expiryFromJWT(token string) (time.Time, bool) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return time.Time{}, false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return time.Time{}, false
+	}
+	var claims struct {
+		Exp int64 `json:"exp"`
+	}
+	if err := json.Unmarshal(payload, &claims); err != nil || claims.Exp <= 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(claims.Exp, 0), true
+}
+
+// resolveTokenExpiry prefers the JWT's own `exp` claim and falls back to the
+// API-provided timestamp, then to the platform access-token TTL (7 days).
+func resolveTokenExpiry(token, apiExpiresAt string) time.Time {
+	if t, ok := expiryFromJWT(token); ok && t.After(time.Now()) {
+		return t
+	}
+	return resolveExpiresAt(apiExpiresAt)
+}
+
 // resolveExpiresAt returns the token expiry time. If the API-provided time is
-// zero or far in the future (>90 days), it falls back to a default 30-day TTL.
+// zero or far in the future (>90 days), it falls back to the platform's access
+// token TTL (7 days).
 func resolveExpiresAt(apiExpiresAt string) time.Time {
-	defaultTTL := 30 * 24 * time.Hour
+	defaultTTL := 7 * 24 * time.Hour
 	if apiExpiresAt != "" {
 		if t, err := time.Parse(time.RFC3339, apiExpiresAt); err == nil {
 			if !t.IsZero() && t.After(time.Now()) {

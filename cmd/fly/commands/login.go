@@ -32,6 +32,7 @@ type authServer struct {
 	mux          *http.ServeMux
 	server       *http.Server
 	tokenCh      chan string
+	refreshCh    chan string
 	errCh        chan error
 	expectedCSRF string // populated by SetState before the redirect
 }
@@ -61,8 +62,9 @@ func newAuthServer() (*authServer, error) {
 			WriteTimeout:      60 * time.Second,
 			IdleTimeout:       120 * time.Second,
 		},
-		tokenCh: make(chan string, 1),
-		errCh:   make(chan error, 1),
+		tokenCh:   make(chan string, 1),
+		refreshCh: make(chan string, 1),
+		errCh:     make(chan error, 1),
 	}
 
 	as.mux.HandleFunc("/callback", as.handleCallback)
@@ -141,7 +143,25 @@ small{color:#64748b;display:block;margin-top:20px}
 </div>
 </body>
 </html>`)
+	// The API's loopback callback also hands back a refresh token. Deliver it
+	// before the access token so it is always available once WaitForCallback
+	// returns (the access token is what resolves that wait).
+	select {
+	case as.refreshCh <- r.URL.Query().Get("refresh_token"):
+	default:
+	}
 	as.tokenCh <- token
+}
+
+// RefreshToken returns the refresh token received on the callback, if any.
+// Call after WaitForCallback has returned.
+func (as *authServer) RefreshToken() string {
+	select {
+	case rt := <-as.refreshCh:
+		return rt
+	default:
+		return ""
+	}
 }
 
 func (as *authServer) Port() int {
@@ -396,6 +416,7 @@ func completeManualToken(provider, token string) error {
 		Username  string `json:"username"`
 		Email     string `json:"email"`
 		Provider  string `json:"provider"`
+		Avatar    string `json:"avatar"`
 		AvatarURL string `json:"avatar_url"`
 		ExpiresAt string `json:"expires_at"`
 	}
@@ -413,10 +434,10 @@ func completeManualToken(provider, token string) error {
 	}
 	creds := &Credentials{
 		Version:   "1.0.0",
-		User:      UserInfo{ID: user.ID, Username: username, Email: user.Email, Provider: providerLabel, AvatarURL: user.AvatarURL},
+		User:      UserInfo{ID: user.ID, Username: username, Email: user.Email, Provider: providerLabel, AvatarURL: firstNonEmpty(user.Avatar, user.AvatarURL)},
 		Token:     token,
 		TokenType: "Bearer",
-		ExpiresAt: resolveExpiresAt(user.ExpiresAt),
+		ExpiresAt: resolveTokenExpiry(token, user.ExpiresAt),
 		CreatedAt: time.Now(),
 	}
 	if err := SaveCredentials(creds); err != nil {
@@ -476,11 +497,14 @@ func runBrowserOAuth(provider string, noBrowser bool) error {
 		return err
 	}
 
+	refreshToken := authSrv.RefreshToken()
+
 	var userResp struct {
 		ID        string `json:"id"`
 		Username  string `json:"username"`
 		Email     string `json:"email"`
 		Provider  string `json:"provider"`
+		Avatar    string `json:"avatar"`
 		AvatarURL string `json:"avatar_url"`
 		ExpiresAt string `json:"expires_at"`
 	}
@@ -493,14 +517,15 @@ func runBrowserOAuth(provider string, noBrowser bool) error {
 		username = "unknown"
 	}
 
-	expiresAt := resolveExpiresAt(userResp.ExpiresAt)
+	expiresAt := resolveTokenExpiry(token, userResp.ExpiresAt)
 	creds := &Credentials{
-		Version:   "1.0.0",
-		User:      UserInfo{ID: userResp.ID, Username: username, Email: userResp.Email, Provider: provider, AvatarURL: userResp.AvatarURL},
-		Token:     token,
-		TokenType: "Bearer",
-		ExpiresAt: expiresAt,
-		CreatedAt: time.Now(),
+		Version:      "1.0.0",
+		User:         UserInfo{ID: userResp.ID, Username: username, Email: userResp.Email, Provider: provider, AvatarURL: firstNonEmpty(userResp.Avatar, userResp.AvatarURL)},
+		Token:        token,
+		TokenType:    "Bearer",
+		RefreshToken: refreshToken,
+		ExpiresAt:    expiresAt,
+		CreatedAt:    time.Now(),
 	}
 	if err := SaveCredentials(creds); err != nil {
 		return fmt.Errorf("could not save credentials: %w", err)

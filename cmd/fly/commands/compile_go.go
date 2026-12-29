@@ -185,7 +185,7 @@ func runCompileGo(cmd *cobra.Command) error {
 	}
 
 	if !WantJSON() {
-		fmt.Println(tui.Neon(tui.GlyphOK + " Compilation successful → ") + tui.Cyan(binaryPath))
+		fmt.Println(tui.Neon(tui.GlyphOK+" Compilation successful → ") + tui.Cyan(binaryPath))
 		fmt.Printf("   Binary: %s\n", binaryPath)
 		fmt.Printf("\nTo deploy:\n   ff deploy --binary %s\n", binaryPath)
 	}

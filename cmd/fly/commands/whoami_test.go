@@ -18,6 +18,8 @@ func writeStubCredentials(t *testing.T, home string, token, username, email, pro
 	// unless FF_ALLOW_PLAINTEXT_CREDENTIALS is set. A test that uses this
 	// helper must opt in — that is exactly what the gate is for.
 	t.Setenv("FF_ALLOW_PLAINTEXT_CREDENTIALS", "1")
+	// os.UserHomeDir reads %USERPROFILE% on Windows and $HOME elsewhere.
+	t.Setenv("USERPROFILE", home)
 	dir := filepath.Join(home, ".ff")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("mkdir creds: %v", err)

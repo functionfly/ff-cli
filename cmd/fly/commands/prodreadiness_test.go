@@ -193,7 +193,7 @@ func TestIsValidTemplate(t *testing.T) {
 			t.Errorf("isValidTemplate(%q) = false, want true", tpl)
 		}
 	}
-	bad := []string{"ruby", "", "go", "PYTHON"}
+	bad := []string{"rust", "", "PYTHON", "Go", "go", "ruby", "swift", "kotlin", "c"}
 	for _, tpl := range bad {
 		if isValidTemplate(tpl) {
 			t.Errorf("isValidTemplate(%q) = true, want false", tpl)

@@ -18,19 +18,19 @@ import (
 
 // agentManifest mirrors the Cloud Agents manifest schema used by the orchestrator.
 type agentManifest struct {
-	Name         string                   `json:"name" yaml:"name"`
-	Version      string                   `json:"version" yaml:"version"`
-	Owner        string                   `json:"owner" yaml:"owner"`
-	Description  string                   `json:"description,omitempty" yaml:"description,omitempty"`
-	Runtime      agentRuntimeConfig       `json:"runtime" yaml:"runtime"`
-	Memory       agentMemoryConfig        `json:"memory" yaml:"memory"`
-	Knowledge    []string                 `json:"knowledge,omitempty" yaml:"knowledge,omitempty"`
-	Functions    []string                 `json:"functions,omitempty" yaml:"functions,omitempty"`
-	Permissions  []string                 `json:"permissions,omitempty" yaml:"permissions,omitempty"`
-	Schedule     *agentScheduleConfig     `json:"schedule,omitempty" yaml:"schedule,omitempty"`
-	API          *agentAPIConfig          `json:"api,omitempty" yaml:"api,omitempty"`
-	Visibility   string                   `json:"visibility,omitempty" yaml:"visibility,omitempty"`
-	SystemPrompt string                   `json:"system_prompt,omitempty" yaml:"system_prompt,omitempty"`
+	Name         string               `json:"name" yaml:"name"`
+	Version      string               `json:"version" yaml:"version"`
+	Owner        string               `json:"owner" yaml:"owner"`
+	Description  string               `json:"description,omitempty" yaml:"description,omitempty"`
+	Runtime      agentRuntimeConfig   `json:"runtime" yaml:"runtime"`
+	Memory       agentMemoryConfig    `json:"memory" yaml:"memory"`
+	Knowledge    []string             `json:"knowledge,omitempty" yaml:"knowledge,omitempty"`
+	Functions    []string             `json:"functions,omitempty" yaml:"functions,omitempty"`
+	Permissions  []string             `json:"permissions,omitempty" yaml:"permissions,omitempty"`
+	Schedule     *agentScheduleConfig `json:"schedule,omitempty" yaml:"schedule,omitempty"`
+	API          *agentAPIConfig      `json:"api,omitempty" yaml:"api,omitempty"`
+	Visibility   string               `json:"visibility,omitempty" yaml:"visibility,omitempty"`
+	SystemPrompt string               `json:"system_prompt,omitempty" yaml:"system_prompt,omitempty"`
 }
 
 type agentRuntimeConfig struct {
@@ -147,13 +147,13 @@ func agentScaffoldManifest(dir string, name, owner, cronExpr string) error {
 	}
 
 	m := agentManifest{
-		Name:        name,
-		Version:     "0.1.0",
-		Owner:       owner,
-		Runtime:     agentRuntimeConfig{Model: "auto"},
-		Memory:      agentMemoryConfig{Enabled: true},
-		Permissions: []string{"filesystem.read", "document.read"},
-		Visibility:  "private",
+		Name:         name,
+		Version:      "0.1.0",
+		Owner:        owner,
+		Runtime:      agentRuntimeConfig{Model: "auto"},
+		Memory:       agentMemoryConfig{Enabled: true},
+		Permissions:  []string{"filesystem.read", "document.read"},
+		Visibility:   "private",
 		SystemPrompt: "You are a helpful cloud agent.",
 	}
 	if sched.Enabled {

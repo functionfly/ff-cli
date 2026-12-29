@@ -80,12 +80,12 @@ func TestIdentifyWatchableFilesByRuntime(t *testing.T) {
 	dir := chdirTmp(t)
 
 	files := map[string]string{
-		"functionfly.jsonc":  "{}",
-		"package.json":       "{}",
-		"package-lock.json":  "{}",
-		"index.js":           "",
-		"main.py":            "",
-		"requirements.txt":   "",
+		"functionfly.jsonc": "{}",
+		"package.json":      "{}",
+		"package-lock.json": "{}",
+		"index.js":          "",
+		"main.py":           "",
+		"requirements.txt":  "",
 	}
 	for name, content := range files {
 		touch(t, filepath.Join(dir, name), content)

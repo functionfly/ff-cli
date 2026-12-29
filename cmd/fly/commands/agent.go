@@ -6,8 +6,8 @@ import (
 
 func NewAgentCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "agent",
-		Short: "Manage Cloud Agents",
+		Use:     "agent",
+		Short:   "Manage Cloud Agents",
 		Aliases: []string{"agt"},
 		Long: `Manage FunctionFly Cloud Agents.
 

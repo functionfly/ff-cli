@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 )
 
@@ -48,28 +47,15 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) (retErr error) 
 	if err := os.Chmod(tmpPath, perm); err != nil {
 		return fmt.Errorf("could not chmod %s: %w", tmpPath, err)
 	}
-	// On Windows, Rename does not overwrite an existing file and returns
-	// an error instead. Detect this so callers can handle it gracefully.
-	// On Unix, Rename is atomic and always overwrites — no check needed.
-	replaced := false
-	if runtime.GOOS == "windows" {
-		if _, err := os.Stat(path); err == nil {
-			replaced = true
-		}
-	}
+	// os.Rename replaces an existing destination on every supported platform
+	// (on Windows it uses MoveFileEx with MOVEFILE_REPLACE_EXISTING), so no
+	// platform-specific pre-check is needed. A failure here means the
+	// destination is genuinely unwritable (e.g. locked by another process).
 	if err := os.Rename(tmpPath, path); err != nil {
 		return fmt.Errorf("could not rename %s → %s: %w", tmpPath, path, err)
 	}
-	if replaced {
-		return ErrAtomicWriteReplaced
-	}
 	return nil
 }
-
-// ErrAtomicWriteReplaced is returned when an atomic write was requested
-// but the destination could not be replaced (Windows-only; on Unix the
-// rename is atomic and this error never fires).
-var ErrAtomicWriteReplaced = errors.New("atomic write: destination replaced")
 
 // safeReadPath canonicalises a read path and rejects symlinks and `..`
 // traversal outside the project tree or home directory.

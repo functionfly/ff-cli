@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -214,8 +215,10 @@ func TestConfigSaveLoadRoundTripWithFFConfigOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("config file missing: %v", err)
 	}
-	if perm := fi.Mode().Perm(); perm != 0600 {
-		t.Errorf("config perms = %o, want 600 (contains token)", perm)
+	if runtime.GOOS != "windows" {
+		if perm := fi.Mode().Perm(); perm != 0600 {
+			t.Errorf("config perms = %o, want 600 (contains token)", perm)
+		}
 	}
 
 	// FF_CONFIG overrides the explicit path.

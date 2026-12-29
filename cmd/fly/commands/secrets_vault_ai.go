@@ -23,17 +23,17 @@ func newVaultAICmd() *cobra.Command {
 }
 
 type AIConnectionInfo struct {
-	ID                   string   `json:"id"`
-	Provider             string   `json:"provider"`
-	AuthType             string   `json:"auth_type"`
-	Name                 string   `json:"name"`
-	Status               string   `json:"status"`
-	Models               []string `json:"models"`
-	Priority             int      `json:"priority"`
-	IsDefault            bool     `json:"is_default"`
-	HasAPIKey            bool     `json:"has_api_key"`
-	TokenBalance         float64  `json:"token_balance,omitempty"`
-	MonthlyBudgetCents   int      `json:"monthly_budget_cents,omitempty"`
+	ID                 string   `json:"id"`
+	Provider           string   `json:"provider"`
+	AuthType           string   `json:"auth_type"`
+	Name               string   `json:"name"`
+	Status             string   `json:"status"`
+	Models             []string `json:"models"`
+	Priority           int      `json:"priority"`
+	IsDefault          bool     `json:"is_default"`
+	HasAPIKey          bool     `json:"has_api_key"`
+	TokenBalance       float64  `json:"token_balance,omitempty"`
+	MonthlyBudgetCents int      `json:"monthly_budget_cents,omitempty"`
 }
 
 func newVaultAIListCmd() *cobra.Command {
@@ -58,7 +58,7 @@ func newVaultAIListCmd() *cobra.Command {
 
 			var result struct {
 				Connections []AIConnectionInfo `json:"connections"`
-				Total       int              `json:"total"`
+				Total       int                `json:"total"`
 			}
 			if err := client.Get(path, &result); err != nil {
 				return fmt.Errorf("could not fetch AI connections: %w", err)
@@ -96,14 +96,14 @@ func newVaultAIListCmd() *cobra.Command {
 
 func newVaultAICreateCmd() *cobra.Command {
 	var (
-		provider         string
-		authType         string
-		name             string
-		apiKey           string
-		models           []string
-		priority         int
-		isDefault        bool
-		monthlyBudget    float64
+		provider      string
+		authType      string
+		name          string
+		apiKey        string
+		models        []string
+		priority      int
+		isDefault     bool
+		monthlyBudget float64
 	)
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -127,8 +127,8 @@ func newVaultAICreateCmd() *cobra.Command {
 
 			body := map[string]interface{}{
 				"provider":   provider,
-				"auth_type": authType,
-				"priority":  priority,
+				"auth_type":  authType,
+				"priority":   priority,
 				"is_default": isDefault,
 			}
 			if name != "" {
@@ -169,14 +169,14 @@ func newVaultAICreateCmd() *cobra.Command {
 
 func newVaultAIUpdateCmd() *cobra.Command {
 	var (
-		id              string
-		name            string
-		apiKey          string
-		models          []string
-		priority        int
-		isDefault       bool
-		monthlyBudget   float64
-		status          string
+		id            string
+		name          string
+		apiKey        string
+		models        []string
+		priority      int
+		isDefault     bool
+		monthlyBudget float64
+		status        string
 	)
 	cmd := &cobra.Command{
 		Use:   "update",

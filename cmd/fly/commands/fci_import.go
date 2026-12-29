@@ -59,32 +59,32 @@ capability interfaces are inferred from the resource name and verb
 }
 
 type openAPIDoc struct {
-	Paths map[string]map[string]*openAPIOperation `json:"paths" yaml:"paths"`
+	Paths      map[string]map[string]*openAPIOperation `json:"paths" yaml:"paths"`
 	Components struct {
 		Schemas map[string]*openAPISchema `json:"schemas" yaml:"schemas"`
 	} `json:"components" yaml:"components"`
 }
 
 type openAPIOperation struct {
-	OperationID string                 `json:"operationId" yaml:"operationId"`
-	Summary     string                 `json:"summary" yaml:"summary"`
-	Description string                 `json:"description" yaml:"description"`
-	Parameters  []openAPIParameter     `json:"parameters" yaml:"parameters"`
-	RequestBody *openAPIRequestBody    `json:"requestBody" yaml:"requestBody"`
+	OperationID string                  `json:"operationId" yaml:"operationId"`
+	Summary     string                  `json:"summary" yaml:"summary"`
+	Description string                  `json:"description" yaml:"description"`
+	Parameters  []openAPIParameter      `json:"parameters" yaml:"parameters"`
+	RequestBody *openAPIRequestBody     `json:"requestBody" yaml:"requestBody"`
 	Responses   map[string]*openAPIResp `json:"responses" yaml:"responses"`
-	Tags        []string               `json:"tags" yaml:"tags"`
+	Tags        []string                `json:"tags" yaml:"tags"`
 }
 
 type openAPIParameter struct {
-	Name     string `json:"name" yaml:"name"`
-	In       string `json:"in" yaml:"in"`
-	Required bool   `json:"required" yaml:"required"`
+	Name     string         `json:"name" yaml:"name"`
+	In       string         `json:"in" yaml:"in"`
+	Required bool           `json:"required" yaml:"required"`
 	Schema   *openAPISchema `json:"schema" yaml:"schema"`
 }
 
 type openAPIRequestBody struct {
-	Required bool                          `json:"required" yaml:"required"`
-	Content  map[string]*openAPIMediaType  `json:"content" yaml:"content"`
+	Required bool                         `json:"required" yaml:"required"`
+	Content  map[string]*openAPIMediaType `json:"content" yaml:"content"`
 }
 
 type openAPIResp struct {
@@ -153,7 +153,7 @@ func runFCIImportOpenAPI(source, outputDir string, dryRun bool, runtime, baseURL
 	}
 
 	fmt.Printf("\n✅ Generated %d action stub(s)\n", generated)
-	fmt.Printf("Mapped capability interfaces: %s\n", strings.Join(sortedKeys(capabilities), ", "))
+	fmt.Printf("Mapped capability interfaces: %s\n", strings.Join(sortedBoolKeys(capabilities), ", "))
 	return nil
 }
 
@@ -312,7 +312,7 @@ func renderActionStub(name, method, path, resource, action string, op *openAPIOp
 }
 
 func writeInterfaceMapping(caps map[string]bool) error {
-	names := sortedKeys(caps)
+	names := sortedBoolKeys(caps)
 	if len(names) == 0 {
 		return nil
 	}
@@ -366,7 +366,7 @@ func containsAny(s string, needles ...string) bool {
 	return false
 }
 
-func sortedKeys(m map[string]bool) []string {
+func sortedBoolKeys(m map[string]bool) []string {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)

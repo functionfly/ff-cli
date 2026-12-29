@@ -109,7 +109,27 @@ func loadProfiles() (*ProfilesFile, error) {
 		pf.Profiles = map[string]ProfileEntry{}
 	}
 	// A file written by an older build may still carry tokens in the YAML.
-	// Move them into the keyring and rewrite the file without them.
+	// ProfileEntry.Token is tagged yaml:"-" so it is never marshalled, which
+	// also means the normal unmarshal above ignores the legacy key. Read the
+	// legacy tokens through a separate shape and hand them to the migration.
+	type legacyEntry struct {
+		Token string `yaml:"token"`
+	}
+	var legacy struct {
+		Profiles map[string]legacyEntry `yaml:"profiles"`
+	}
+	if err := yaml.Unmarshal(data, &legacy); err == nil {
+		for name, le := range legacy.Profiles {
+			if le.Token == "" {
+				continue
+			}
+			if entry, ok := pf.Profiles[name]; ok && entry.Token == "" {
+				entry.Token = le.Token
+				pf.Profiles[name] = entry
+			}
+		}
+	}
+	// Move any legacy tokens into the keyring and rewrite the file without them.
 	if migrateLegacyProfileTokens(&pf) {
 		if err := saveProfiles(&pf); err != nil {
 			// A failure to rewrite is not fatal — the tokens are already

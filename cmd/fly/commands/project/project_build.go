@@ -78,7 +78,7 @@ func runProjectBuild(target string, incremental, force bool, outputDir string) e
 		return err
 	}
 
-	fmt.Println("\n" + tui.Neon(tui.GlyphOK + " Build complete"))
+	fmt.Println("\n" + tui.Neon(tui.GlyphOK+" Build complete"))
 	fmt.Printf("  Output: %s\n", bundlePath)
 
 	return nil
@@ -175,10 +175,10 @@ func buildAssets(manifest *projectManifest, outputDir, target string, incrementa
 func generateBundle(manifest *projectManifest, outputDir, bundlePath string) error {
 	bundle := map[string]interface{}{
 		"projectId":     manifest.Name,
-		"version":      manifest.Version,
+		"version":       manifest.Version,
 		"schemaVersion": manifest.SchemaVersion,
-		"createdAt":    "",
-		"assets":       []interface{}{},
+		"createdAt":     "",
+		"assets":        []interface{}{},
 	}
 
 	data, err := json.MarshalIndent(bundle, "", "  ")

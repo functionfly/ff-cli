@@ -7,11 +7,11 @@ import (
 
 func TestDiff_SplitFnRef(t *testing.T) {
 	cases := []struct {
-		in           string
-		wantAuthor   string
-		wantName     string
-		wantVer      string
-		wantErr      bool
+		in         string
+		wantAuthor string
+		wantName   string
+		wantVer    string
+		wantErr    bool
 	}{
 		{"alice/hello@1.0.0", "alice", "hello", "1.0.0", false},
 		{"bob/my-fn@v2.3.4-rc1", "bob", "my-fn", "v2.3.4-rc1", false},
@@ -40,13 +40,13 @@ func TestDiff_SplitFnRef(t *testing.T) {
 
 func TestDiff_BuildEnvDiff(t *testing.T) {
 	a := map[string]string{
-		"FOO":        "1",
-		"BAR":        "old",
-		"REMOVED":    "x",
+		"FOO":     "1",
+		"BAR":     "old",
+		"REMOVED": "x",
 	}
 	b := map[string]string{
-		"FOO":        "1",     // unchanged
-		"BAR":        "new",   // changed
+		"FOO":         "1",   // unchanged
+		"BAR":         "new", // changed
 		"NEWLY_ADDED": "y",
 	}
 	d := buildEnvDiff(a, b)

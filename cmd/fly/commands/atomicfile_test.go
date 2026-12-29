@@ -2,7 +2,6 @@ package commands
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -32,7 +31,7 @@ func TestWriteFileAtomic_CreatesAndOverwrites(t *testing.T) {
 			t.Errorf("perm = %o, want 0o600", perm)
 		}
 	}
-	if err := writeFileAtomic(path, []byte("second"), 0o600); err != nil && !errors.Is(err, ErrAtomicWriteReplaced) {
+	if err := writeFileAtomic(path, []byte("second"), 0o600); err != nil {
 		t.Fatalf("second write: %v", err)
 	}
 	got, _ = os.ReadFile(path)
@@ -121,6 +120,5 @@ func TestWriteFileAtomic_HandlesInvalidDir(t *testing.T) {
 	}
 }
 
-// ensure the test compiles in case json/errors are unused
+// ensure the test compiles in case json is unused
 var _ = json.Marshal
-var _ = errors.New

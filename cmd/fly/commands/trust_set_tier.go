@@ -64,12 +64,28 @@ type TrustScoreResponse struct {
 	VerificationLevel string  `json:"verification_level,omitempty"`
 	LastUpdated       string  `json:"last_updated,omitempty"`
 	Components        struct {
-		Reliability float64 `json:"reliability"`
-		Latency     float64 `json:"latency"`
-		ErrorRate   float64 `json:"error_rate"`
-		UserRating  float64 `json:"user_rating"`
+		Reliability  float64 `json:"reliability"`
+		Latency      float64 `json:"latency"`
+		ErrorRate    float64 `json:"error_rate"`
+		UserRating   float64 `json:"user_rating"`
 		Verification float64 `json:"verification"`
 	} `json:"components"`
+	Metrics struct {
+		TotalCalls   int     `json:"total_calls"`
+		SuccessRate  float64 `json:"success_rate"`
+		P50LatencyMs int     `json:"p50_latency_ms"`
+		P95LatencyMs int     `json:"p95_latency_ms"`
+		P99LatencyMs int     `json:"p99_latency_ms"`
+		ErrorRate    float64 `json:"error_rate"`
+		TimeoutRate  float64 `json:"timeout_rate"`
+	} `json:"metrics"`
+	Diversity struct {
+		Consumers int `json:"consumers"`
+		Tenants   int `json:"tenants"`
+		Users     int `json:"users"`
+	} `json:"diversity"`
+	WindowStart string `json:"window_start,omitempty"`
+	WindowEnd   string `json:"window_end,omitempty"`
 }
 
 // SetTierResponse is kept as an alias so existing callers/tests keep compiling.
@@ -78,10 +94,10 @@ type SetTierResponse = TrustScoreResponse
 func runTrustSetTier(args []string, tier, reason, agent string, asJSON bool) error {
 	// Validate tier so `ff trust set-tier --tier <bogus>` still fails fast.
 	validTiers := map[string]bool{
-		"untrusted":       true,
-		"trusted":         true,
-		"verified":        true,
-		"highly_trusted":  true,
+		"untrusted":      true,
+		"trusted":        true,
+		"verified":       true,
+		"highly_trusted": true,
 	}
 	if !validTiers[tier] {
 		return fmt.Errorf("invalid tier %q; must be one of: untrusted, trusted, verified, highly_trusted", tier)

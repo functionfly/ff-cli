@@ -149,12 +149,12 @@ Examples:
 }
 
 type VerificationResult struct {
-	Valid             bool                                `json:"valid"`
-	File              string                              `json:"file"`
-	Manifest          *securitymanifest.SecurityManifest   `json:"manifest"`
-	SignatureValid    bool                               `json:"signature_valid"`
-	PolicyPassed      bool                               `json:"policy_passed"`
-	PolicyName        string                             `json:"policy_name,omitempty"`
-	PolicyViolations  []securitymanifest.PolicyViolation `json:"policy_violations,omitempty"`
+	Valid            bool                               `json:"valid"`
+	File             string                             `json:"file"`
+	Manifest         *securitymanifest.SecurityManifest `json:"manifest"`
+	SignatureValid   bool                               `json:"signature_valid"`
+	PolicyPassed     bool                               `json:"policy_passed"`
+	PolicyName       string                             `json:"policy_name,omitempty"`
+	PolicyViolations []securitymanifest.PolicyViolation `json:"policy_violations,omitempty"`
 	Errors           []string                           `json:"errors,omitempty"`
 }

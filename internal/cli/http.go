@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/functionfly/ff-cli/internal/version"
 )
 
 const clientDefaultTimeout = 30 * time.Second
@@ -104,6 +106,7 @@ func (c *Client) doRequest(method, path string, body interface{}) (*http.Respons
 	}
 
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "ff-cli/"+version.Short())
 	if c.token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
@@ -532,12 +535,16 @@ func (c *Client) GetFunctionLogs(author, name string, params map[string]string) 
 		return nil, fmt.Errorf("get logs failed (%d): %s", resp.StatusCode, string(body))
 	}
 
-	var result []*FunctionLogEntry
+	// The platform wraps log rows: GET /v1/functions/{id}/logs answers
+	// {"logs": [...]} (internal/api/handlers/functions/functions.go).
+	var result struct {
+		Logs []*FunctionLogEntry `json:"logs"`
+	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, fmt.Errorf("failed to decode logs: %w", err)
 	}
 
-	return result, nil
+	return result.Logs, nil
 }
 
 // GetDetailedMetrics retrieves detailed function metrics

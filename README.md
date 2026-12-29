@@ -15,7 +15,7 @@ curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/ins
 **Homebrew**
 
 ```bash
-brew tap functionfly/tap
+brew tap functionfly/homebrew-tap
 brew install ff
 ```
 
@@ -61,7 +61,7 @@ Your function is now live at `https://api.functionfly.com/fx/<you>/slugify`.
 
 | Command            | Description                              |
 | ------------------ | ---------------------------------------- |
-| `ff login`         | Authenticate with FunctionFly            |
+| `ff login`         | Authenticate with FunctionFly (OAuth)    |
 | `ff logout`        | Clear stored credentials                 |
 | `ff whoami`        | Show the current authenticated user      |
 | `ff init <name>`   | Scaffold a new function project          |
@@ -70,20 +70,36 @@ Your function is now live at `https://api.functionfly.com/fx/<you>/slugify`.
 | `ff publish`       | Publish the function to the registry     |
 | `ff publish-batch` | Batch publish multiple functions         |
 | `ff update`        | Bump the function version                |
-| `ff rollback`      | Roll back to a previous version          |
+| `ff rollback`      | Roll back to a previous version (`--version`; previous by default) |
 
 ### Deployment
 
 | Command       | Description                                                                                                  |
 | ------------- | ------------------------------------------------------------------------------------------------------------ |
-| `ff deploy`   | Publish and promote to staging/production or start canary (`--message` annotates the rollout)                |
+| `ff deploy`   | Publish and promote: `--env production` sets the `stable` alias, `--canary N` starts a canary rollout        |
 | `ff canary`   | Manage canary deployments (`start`, `status`, `promote`, `rollback`, `cancel`, `history`, `pause`, `resume`) |
-| `ff health`   | Check deployed function health (`--watch`, `--interval`, `--threshold`); exit code gates a deploy |
-| `ff logs`     | Stream live execution logs (`--grep`, `--region`, `--from RFC3339`)                                          |
+| `ff health`   | Check deployed function health (`--watch`, `--interval`, `--threshold`); exit code gates a deploy            |
+| `ff logs`     | Fetch execution logs (`--tail`, `--since`, `--level`, `--source`, `--region`, `--request-id`, `--grep`, `--follow`; filters run client-side and `--follow` polls) |
 | `ff stats`    | View invocation stats (the API serves a fixed 24-hour window)                                                |
-| `ff rollback` | Roll back to a previous version (`--to <commit>`, `--message`)                                               |
+| `ff analytics` | Per-function metrics (latency, retries, cost) and latency series (`--series`, `--period`)                   |
+| `ff exec-history` | View past function executions (`--function`, `--status`, `--runtime`; detail by ID)                       |
 | `ff open`     | Open a deployed function or the dashboard in your browser                                                    |
-| `ff api`      | Call any API route (`ff api <METHOD> <PATH>`) — the raw escape hatch for routes without a command      |
+| `ff api`      | Call any API route (`ff api <METHOD> <PATH>`) — the raw escape hatch for routes without a command            |
+
+### Function Management
+
+| Command                  | Description                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `ff list`                | List deployed functions (`--all`)                                                    |
+| `ff search [query]`      | Search the public function registry (`--runtime`, `--limit`)                         |
+| `ff run <author/name>`   | Execute a deployed function (`--input`, `--file`, `--method`, `--header`)            |
+| `ff delete <author/name>`| Delete a deployed function                                                           |
+| `ff function info`       | Detailed function information                                                        |
+| `ff diff`                | Compare function versions (`fn@v1 fn@v2`) or environments (`env staging production`) |
+| `ff embed`               | Generate SDK code snippets (`--lang`, `--method`)                                    |
+| `ff dna`                 | View function DNA provenance and verification (`--evolution`, `--verify`; requires `FUNCTION_DNA_ENABLED=true` on the server) |
+| `ff trust`               | Manage trust, attestations, and verification (`verify`, `attestations`, `merkle`, …) |
+| `ff time-machine`        | Replay and inspect past function states (`list`, `replay`, `diff`, `inspect`)        |
 
 ### Configuration & Secrets
 
@@ -92,7 +108,19 @@ Your function is now live at `https://api.functionfly.com/fx/<you>/slugify`.
 | `ff config`   | Show/edit CLI configuration                                                                 |
 | `ff env`      | Manage environment variables (`list`, `set`, `get`, `unset`)                                |
 | `ff secrets`  | Manage secrets (`list`, `set`, `unset`)                                                     |
+| `ff state`    | Manage tenant state containers and values (`list`, `create`, `get`, `set`, `delete`, `remove`) |
 | `ff schedule` | Manage scheduled function executions (`set`, `list`, `get`, `remove`, `presets`, `trigger`) |
+| `ff vault`    | Manage the encrypted secrets vault (`secrets`, `tokens`, `versions`, `audit`, …)            |
+| `ff notifications` | List and manage in-app notifications (`list`, `unread`, `read`, `read-all`, `archive`, `delete`; alias `ff notify`) |
+
+### Account & Billing
+
+| Command      | Description                                                              |
+| ------------ | ------------------------------------------------------------------------ |
+| `ff user`    | Manage user profile (`show`, `update`, `settings`)                       |
+| `ff billing` | Manage billing (`show`, `usage`, `plans`, `portal`, `cancel`)            |
+| `ff apps`    | Manage applications (`list`, `create`, `get`, `update`, `delete`)        |
+| `ff api-keys`| Manage API keys for CI/CD (`list`, `create`, `rotate`, `revoke`)         |
 
 ### Advanced
 
@@ -103,13 +131,10 @@ Your function is now live at `https://api.functionfly.com/fx/<you>/slugify`.
 | `ff dre`                                                    | DRE (Deterministic Reliable Execution) and FXCERT operations                   |
 | `ff backend`                                                | Manage execution backends (`add`, `list`, `remove`)                            |
 | `ff manifest ensure-descriptions`                           | Add descriptions to functionfly.jsonc files                                    |
-| `ff fci remove` / `ff fci update`                           | Uninstall / refresh a capability implant                                       |
-| `ff canary pause` / `ff canary resume --traffic <n>`        | Pause a rollout (sets traffic to 0) or resume it at a given percentage (1–100) |
-| `ff schedule enable` / `ff schedule disable`                | Toggle a scheduled execution (PUTs `enabled` on the schedule resource)         |
+| `ff fci`                                                    | Manage capability implants (`init`, `build`, `sign`, `publish`, `list`, …)     |
 | `ff trust set-tier`                                         | Inspect a trust tier (read-only; tiers are set at publish time)                |
 | `ff trust revoke --reason <enum>`                           | Invalidate a trust tier / attestation                                          |
-| `ff secrets get` / `ff secrets audit` / `ff secrets export` | Read / inspect / back up vault secrets                                         |
-| `ff secrets set-rotation`                                   | Set a secret's TTL (expiry); the vault itself owns rotation scheduling         |
+| `ff canary pause` / `ff canary resume --traffic <n>`        | Pause a rollout (sets traffic to 0) or resume it at a given percentage (1–100) |
 
 ### Utilities
 
@@ -119,8 +144,6 @@ Your function is now live at `https://api.functionfly.com/fx/<you>/slugify`.
 | `ff completion`     | Generate shell completions (`bash`, `zsh`, `fish`, `powershell`)                     |
 | `ff doctor`         | Run environment diagnostics                                                          |
 | `ff fmt <manifest>` | Canonicalize a `functionfly.jsonc` (in place by default; `--check` for CI)           |
-| `ff diff`           | Compare function versions (`fn@v1 fn@v2`) or environments (`env staging production`) |
-| `ff open`           | Open a function page or the dashboard in your browser                                |
 | `ff profile`        | Manage auth profiles (`list`, `show`, `create`, `rm`); `ff use <name>` to switch     |
 | `ff self-update`    | Update the CLI itself (`--check` to dry-run, `--prerelease` to include pre-releases) |
 | `ff status`         | kubectl-style list of every deployed function for the current user                   |
@@ -168,7 +191,7 @@ backwards compatibility, but new code should not depend on it.)
 ```yaml
 name: my-function          # required, lowercase + hyphens
 version: 1.0.0             # required, semver
-runtime: node22-typescript # must be a publishable runtime; see `ff runtimes`
+runtime: node22-typescript # must be a publishable runtime; see `ff validate`
 entry: index.ts            # optional, auto-detected
 description: My function   # max 500 chars
 public: true               # default: true
@@ -185,9 +208,11 @@ Runtime notes:
 - Use `node22-typescript` for TypeScript and `python3.12` for Python. Earlier
   strings such as `node20` and `python3.11` are end-of-life and are rejected
   by `ff validate`.
-- Run `ff runtimes` for the current list of publishable runtimes.
+- `ff init --template` supports `hello-world`, `http-api`, `cron-job`,
+  `webhook`, `python`, `typescript`, and `javascript`.
 - Not every publishable runtime is locally buildable. `ff build` reports
   `runtime_not_locally_buildable` as an advisory for those rather than failing.
+- Run `ff install-runtimes` to check which local toolchains are installed.
 
 ### Local build pipeline
 
@@ -254,11 +279,11 @@ scripts/           # Install scripts (bash, PowerShell)
 Tags trigger the GoReleaser workflow automatically:
 
 ```bash
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
-GoReleaser produces:
+GoReleaser produces signed releases (cosign-signed `checksums.txt`):
 
 - Linux/macOS/Windows binaries (amd64 + arm64)
 - `.deb`, `.rpm`, `.apk` packages

@@ -9,9 +9,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -33,7 +33,7 @@ func NewBunExecutor() (*BunExecutor, error) {
 
 	workingDir := os.Getenv("FF_DEV_WORKDIR")
 	if workingDir == "" {
-		workingDir = "/tmp/ff-dev"
+		workingDir = filepath.Join(os.TempDir(), "ff-dev")
 	}
 
 	return &BunExecutor{
@@ -83,10 +83,7 @@ func (e *BunExecutor) Execute(req *Request) (*Response, error) {
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		Setpgid: true,
-		Pgid:    0,
-	}
+	setProcessGroup(cmd)
 
 	if err := cmd.Start(); err != nil {
 		return nil, &ExecutorError{
@@ -136,9 +133,10 @@ func (e *BunExecutor) Execute(req *Request) (*Response, error) {
 		if err != nil {
 			var exitErr *exec.ExitError
 			if errors.As(err, &exitErr) {
-				switch exitErr.ExitCode() {
-				case -int(syscall.SIGKILL), -int(syscall.SIGXCPU):
+				if isSignalKillExit(exitErr.ExitCode()) {
 					return nil, &ExecutorError{Code: "timeout", Message: "execution timeout"}
+				}
+				switch exitErr.ExitCode() {
 				case 137:
 					return nil, &ExecutorError{Code: "oom", Message: "killed (likely OOM)"}
 				}
@@ -157,12 +155,12 @@ func (e *BunExecutor) Execute(req *Request) (*Response, error) {
 		return &Response{Output: output}, nil
 
 	case <-time.After(time.Duration(req.TimeoutMs) * time.Millisecond):
-		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		killProcessTree(cmd.Process)
 		<-done
 		return nil, &ExecutorError{Code: "timeout", Message: "execution timeout"}
 
 	case <-ctx.Done():
-		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		killProcessTree(cmd.Process)
 		<-done
 		return nil, &ExecutorError{Code: "cancelled", Message: ctx.Err().Error()}
 	}

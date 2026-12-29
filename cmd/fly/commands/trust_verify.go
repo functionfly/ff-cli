@@ -52,19 +52,19 @@ type ChainVerifyResponse struct {
 }
 
 type AttestationVerifyResponse struct {
-	AttestationID      string `json:"attestation_id"`
-	IntegrityVerified  bool   `json:"integrity_verified"`
-	SignatureVerified  bool   `json:"signature_verified"`
-	ProofHash          string `json:"proof_hash"`
-	Signature          string `json:"signature"`
-	PublicKeyID        string `json:"public_key_id"`
-	Algorithm          string `json:"algorithm"`
-	VerifiedAt         string `json:"verified_at"`
+	AttestationID     string `json:"attestation_id"`
+	IntegrityVerified bool   `json:"integrity_verified"`
+	SignatureVerified bool   `json:"signature_verified"`
+	ProofHash         string `json:"proof_hash"`
+	Signature         string `json:"signature"`
+	PublicKeyID       string `json:"public_key_id"`
+	Algorithm         string `json:"algorithm"`
+	VerifiedAt        string `json:"verified_at"`
 }
 
 type MerkleRootResponse struct {
-	RootHash string `json:"root_hash"`
-	TreeSize int64  `json:"tree_size"`
+	RootHash  string `json:"root_hash"`
+	TreeSize  int64  `json:"tree_size"`
 	Algorithm string `json:"algorithm"`
 	Format    string `json:"format"`
 }
@@ -95,9 +95,9 @@ func runTrustVerify(args []string, asJSON, full bool) error {
 
 	if asJSON || WantJSON() {
 		result := map[string]interface{}{
-			"function":      fmt.Sprintf("%s/%s", author, name),
-			"function_id":   fn.ID,
-			"chain":         chainResult,
+			"function":    fmt.Sprintf("%s/%s", author, name),
+			"function_id": fn.ID,
+			"chain":       chainResult,
 		}
 
 		if full {
@@ -149,8 +149,8 @@ func truncateHash(hash string, maxLen int) string {
 	return hash[:maxLen] + "..." + hash[len(hash)-maxLen:]
 }
 
-func green(s string) string { return "\033[32m" + s + "\033[0m" }
-func red(s string) string   { return "\033[31m" + s + "\033[0m" }
+func green(s string) string  { return "\033[32m" + s + "\033[0m" }
+func red(s string) string    { return "\033[31m" + s + "\033[0m" }
 func yellow(s string) string { return "\033[33m" + s + "\033[0m" }
 
 // resolveFunctionID resolves author/name to a function ID, or parses a direct UUID.

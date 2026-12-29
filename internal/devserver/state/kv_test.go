@@ -3,6 +3,7 @@ package state
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 )
@@ -71,8 +72,10 @@ func TestKVStoreSaveLoadRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("kv-store.json not written: %v", err)
 	}
-	if perm := fi.Mode().Perm(); perm != 0600 {
-		t.Errorf("store perms = %o, want 600", perm)
+	if runtime.GOOS != "windows" {
+		if perm := fi.Mode().Perm(); perm != 0600 {
+			t.Errorf("store perms = %o, want 600", perm)
+		}
 	}
 
 	dst := NewKVStore()

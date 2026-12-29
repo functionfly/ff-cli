@@ -2,6 +2,8 @@ package commands
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -17,24 +19,31 @@ func NewRollbackCmd() *cobra.Command {
 		Short: "Roll back to a previous version",
 		Long: `Roll back to a previous version of a deployed function.
 
-You can target a specific version with --version, or pin a particular commit
-hash with --to. When both --version and --to are provided, --to takes
-precedence and the version matching that commit is selected. Use --message
-to attach an audit annotation visible in the registry history.`,
-		Example: "  ff rollback\n  ff rollback alice/my-fn\n  ff rollback --version 1.0.5\n  ff rollback --to 7d4c1f2 --message 'p0 incident revert'\n  ff rollback --force",
+Without --version the server rolls back to the version immediately preceding
+the current latest version. Use --version to target a specific published
+version (see 'ff time-machine list').
+
+Rollback uses the platform versioning API:
+  POST /v1/functions/{id}/rollback                    (previous version)
+  POST /v1/functions/{id}/versions/{version}/rollback (specific version)
+
+Note: the platform version API tracks version numbers and content hashes, not
+git commit hashes, so --to is rejected with an explanatory error.`,
+		Example: "  ff rollback\n  ff rollback alice/my-fn\n  ff rollback --version 1.0.5\n  ff rollback --version 1.0.5 --force\n  ff rollback --json",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runRollback(args, version, toCommit, message, force, asJSON)
 		},
 	}
-	cmd.Flags().StringVar(&version, "version", "", "Version to roll back to (default: previous)")
-	cmd.Flags().StringVar(&toCommit, "to", "", "Target commit hash (takes precedence over --version when both are set)")
-	cmd.Flags().StringVar(&message, "message", "", "Audit annotation for this rollback")
+	cmd.Flags().StringVar(&version, "version", "", "Version to roll back to (default: previous version)")
+	cmd.Flags().StringVar(&toCommit, "to", "", "Unsupported: platform versions have no commit hash (use --version)")
+	cmd.Flags().StringVar(&message, "message", "", "Deprecated: not sent to the platform (kept for script compatibility)")
 	cmd.Flags().BoolVar(&force, "force", false, "Skip confirmation prompt")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "Output as JSON")
 	return cmd
 }
 
+// VersionInfo is kept for callers that decode the trimmed public version list.
 type VersionInfo struct {
 	Version    string `json:"version"`
 	DeployedAt string `json:"deployed_at"`
@@ -47,32 +56,40 @@ func runRollback(args []string, targetVersion, targetCommit, message string, for
 	if err != nil {
 		return err
 	}
+	if targetCommit != "" {
+		return fmt.Errorf("--to is not supported: the platform version API tracks version numbers and content hashes, not git commit hashes\n   → Use --version <version> (run 'ff time-machine list' to see versions)")
+	}
+	if message != "" && !asJSON && !WantJSON() {
+		fmt.Println("note: --message is not part of the platform rollback API and will not be stored.")
+	}
+
 	client, err := NewAPIClient()
 	if err != nil {
 		return err
 	}
-	var versions []VersionInfo
-	path := fmt.Sprintf("/v1/functions/%s/%s/versions", author, name)
-	if err := client.Get(path, &versions); err != nil {
+	functionID, err := client.GetFunctionID(author, name)
+	if err != nil {
+		return fmt.Errorf("function not found: %w", err)
+	}
+
+	var versions []FunctionVersion
+	listPath := fmt.Sprintf("/v1/functions/%s/%s/versions", url.PathEscape(author), url.PathEscape(name))
+	if err := client.Get(listPath, &versions); err != nil {
 		return fmt.Errorf("could not fetch versions: %w", err)
 	}
-	if len(versions) < 2 {
+	if targetVersion == "" && len(versions) < 2 {
 		return fmt.Errorf("no previous versions available to roll back to")
 	}
-	var target *VersionInfo
-	switch {
-	case targetCommit != "":
-		// Commit lookup wins over --version when both are provided.
-		for i := range versions {
-			if versions[i].Hash == targetCommit || shortHashMatch(versions[i].Hash, targetCommit) {
-				target = &versions[i]
-				break
-			}
+
+	var target *FunctionVersion
+	var current *FunctionVersion
+	for i := range versions {
+		if versions[i].IsActive {
+			current = &versions[i]
+			break
 		}
-		if target == nil {
-			return fmt.Errorf("commit %q not found among versions\n   → Available versions: %s", targetCommit, formatVersionList(versions))
-		}
-	case targetVersion != "":
+	}
+	if targetVersion != "" {
 		for i := range versions {
 			if versions[i].Version == targetVersion {
 				target = &versions[i]
@@ -82,67 +99,71 @@ func runRollback(args []string, targetVersion, targetCommit, message string, for
 		if target == nil {
 			return fmt.Errorf("version %q not found\n   → Available versions: %s", targetVersion, formatVersionList(versions))
 		}
-	default:
-		for i := range versions {
-			if !versions[i].Active {
-				target = &versions[i]
-				break
-			}
+		if target.VersionState == "archived" || target.ArchivedAt != nil {
+			return fmt.Errorf("cannot roll back to archived version %q", targetVersion)
 		}
-		if target == nil {
-			return fmt.Errorf("no previous version found to roll back to")
+		if target.IsActive {
+			return fmt.Errorf("version %q is already the active version", targetVersion)
 		}
 	}
-	var current *VersionInfo
-	for i := range versions {
-		if versions[i].Active {
-			current = &versions[i]
-			break
-		}
-	}
-	if !asJSON {
+
+	if !asJSON && !WantJSON() {
 		if current != nil {
 			fmt.Printf("Current version: %s\n", current.Version)
 		}
-		fmt.Printf("Roll back to:    %s\n\n", target.Version)
+		if target != nil {
+			fmt.Printf("Roll back to:    %s\n\n", target.Version)
+		} else {
+			fmt.Printf("Roll back to:    previous version (selected by the server)\n\n")
+		}
 	}
 	if !force && IsInteractive() && !asJSON && !WantJSON() {
-		confirmed := PromptConfirm(fmt.Sprintf("Roll back %s/%s to v%s?", author, name, target.Version), false)
-		if !confirmed {
+		prompt := fmt.Sprintf("Roll back %s/%s to the previous version?", author, name)
+		if target != nil {
+			prompt = fmt.Sprintf("Roll back %s/%s to v%s?", author, name, target.Version)
+		}
+		if !PromptConfirm(prompt, false) {
 			fmt.Println("Rollback cancelled.")
 			return nil
 		}
 	}
-	rollbackReq := map[string]interface{}{"version": target.Version}
-	if targetCommit != "" {
-		rollbackReq["commit"] = targetCommit
+
+	var result RollbackResult
+	if targetVersion != "" {
+		rollbackPath := fmt.Sprintf("/v1/functions/%s/versions/%s/rollback", url.PathEscape(functionID), url.PathEscape(targetVersion))
+		body := map[string]any{"toVersion": targetVersion, "strategy": "immediate"}
+		if err := client.Post(rollbackPath, body, &result); err != nil {
+			return fmt.Errorf("rollback failed: %w", err)
+		}
+	} else {
+		rollbackPath := fmt.Sprintf("/v1/functions/%s/rollback", url.PathEscape(functionID))
+		body := map[string]any{"strategy": "immediate"}
+		if err := client.Post(rollbackPath, body, &result); err != nil {
+			return fmt.Errorf("rollback failed: %w", err)
+		}
 	}
-	if message != "" {
-		rollbackReq["message"] = message
-	}
-	var result map[string]interface{}
-	rollbackPath := fmt.Sprintf("/v1/functions/%s/%s/rollback", author, name)
-	if err := client.Post(rollbackPath, rollbackReq, &result); err != nil {
-		return fmt.Errorf("rollback failed: %w", err)
-	}
+
 	if asJSON || WantJSON() {
-		prevVersion := ""
-		if current != nil {
+		prevVersion := result.FromVersion
+		if prevVersion == "" && current != nil {
 			prevVersion = current.Version
 		}
-		payload := map[string]interface{}{"success": true, "function": name, "author": author, "rolled_back_to": target.Version, "previous_version": prevVersion}
-		if message != "" {
-			payload["message"] = message
-		}
-		if targetCommit != "" {
-			payload["commit"] = targetCommit
+		payload := map[string]interface{}{
+			"success":          true,
+			"function":         name,
+			"author":           author,
+			"rolled_back_to":   result.ToVersion,
+			"previous_version": prevVersion,
+			"status":           result.Status,
+			"rollback_id":      result.RollbackID,
 		}
 		printJSON(payload)
 		return nil
 	}
-	fmt.Printf("✅ Rolled back %s/%s to v%s\n", author, name, target.Version)
-	if message != "" {
-		fmt.Printf("   note: %s\n", message)
+	if result.FromVersion != "" {
+		fmt.Printf("✅ Rolled back %s/%s: v%s → v%s (%s)\n", author, name, result.FromVersion, result.ToVersion, result.Status)
+	} else {
+		fmt.Printf("✅ Rolled back %s/%s to v%s (%s)\n", author, name, result.ToVersion, result.Status)
 	}
 	fmt.Printf("\nRun 'ff test' to verify the rollback.\n")
 	return nil
@@ -158,17 +179,17 @@ func shortHashMatch(full, prefix string) bool {
 	return full[:len(prefix)] == prefix
 }
 
-func formatVersionList(versions []VersionInfo) string {
-	result := ""
-	for i, v := range versions {
-		if i > 0 {
-			result += ", "
+func formatVersionList(versions []FunctionVersion) string {
+	var parts []string
+	for _, v := range versions {
+		label := v.Version
+		if v.IsActive {
+			label += " (active)"
 		}
-		if v.Active {
-			result += v.Version + " (active)"
-		} else {
-			result += v.Version
+		if v.VersionState != "" {
+			label += " [" + v.VersionState + "]"
 		}
+		parts = append(parts, label)
 	}
-	return result
+	return strings.Join(parts, ", ")
 }

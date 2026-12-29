@@ -207,7 +207,7 @@ func TestSignalBars(t *testing.T) {
 		level int
 		want  string
 	}{
-		{-1, Signal0},  // < 0 clamped to 0
+		{-1, Signal0}, // < 0 clamped to 0
 		{0, Signal0},
 		{1, Signal1},
 		{2, Signal2},
@@ -224,7 +224,10 @@ func TestSignalBars(t *testing.T) {
 }
 
 func TestItoa(t *testing.T) {
-	for _, c := range []struct{ in int; want string }{
+	for _, c := range []struct {
+		in   int
+		want string
+	}{
 		{0, "0"},
 		{1, "1"},
 		{42, "42"},

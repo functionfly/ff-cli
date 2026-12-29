@@ -146,7 +146,7 @@ func panelPlain(opts PanelOpts, body string) string {
 	if opts.Accent != "" {
 		title = " " + opts.Accent + " " + title
 	}
-	inner := width - 2 // width minus corners
+	inner := width - 2             // width minus corners
 	rest := inner - len(title) - 1 // one prefix dash before the title
 	if rest < 1 {
 		// title too long for the panel — truncate it

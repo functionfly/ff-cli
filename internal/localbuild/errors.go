@@ -21,9 +21,9 @@ func (e *LocalBuildError) Unwrap() error {
 }
 
 type UserError struct {
-	Cause string
+	Cause  string
 	Detail string
-	Fix   string
+	Fix    string
 }
 
 func (e *UserError) Error() string {

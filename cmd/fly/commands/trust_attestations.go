@@ -35,22 +35,22 @@ func NewTrustAttestationsCmd() *cobra.Command {
 }
 
 type AttestationEntry struct {
-	AttestationID     string  `json:"attestation_id"`
-	Type              string  `json:"type"`
-	Status            string  `json:"status"`
-	Title             string  `json:"title"`
-	AttesterName      string  `json:"attester_name"`
-	ProofHash         string  `json:"proof_hash"`
-	Signature         string  `json:"signature"`
-	CodeHash          string  `json:"code_hash"`
-	InputHash         string  `json:"input_hash"`
-	OutputHash        string  `json:"output_hash"`
-	DelegationChainID string  `json:"delegation_chain_id"`
-	DelegationDepth   int     `json:"delegation_depth"`
-	DelegatorAgentID  string  `json:"delegator_agent_id"`
-	IsValid           bool    `json:"is_valid"`
-	SignatureValid    bool    `json:"signature_valid"`
-	AttestedAt        string  `json:"attested_at"`
+	AttestationID     string `json:"attestation_id"`
+	Type              string `json:"type"`
+	Status            string `json:"status"`
+	Title             string `json:"title"`
+	AttesterName      string `json:"attester_name"`
+	ProofHash         string `json:"proof_hash"`
+	Signature         string `json:"signature"`
+	CodeHash          string `json:"code_hash"`
+	InputHash         string `json:"input_hash"`
+	OutputHash        string `json:"output_hash"`
+	DelegationChainID string `json:"delegation_chain_id"`
+	DelegationDepth   int    `json:"delegation_depth"`
+	DelegatorAgentID  string `json:"delegator_agent_id"`
+	IsValid           bool   `json:"is_valid"`
+	SignatureValid    bool   `json:"signature_valid"`
+	AttestedAt        string `json:"attested_at"`
 }
 
 type AttestationListResponse struct {

@@ -83,6 +83,12 @@ SUBROUTER_RE = re.compile(
     r'(?P<lhs>[A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*(?P<rhs>[A-Za-z_][A-Za-z0-9_.]*)\s*\.\s*'
     r'PathPrefix\s*\(\s*"(?P<prefix>[^"]*)"\s*\)\s*\.\s*Subrouter\s*\(\s*\)'
 )
+# `adminRoutes := NewAdminRouter(api, "/admin", audit)` mounts a subrouter at
+# parent + prefix (see internal/api/adminrouter.go).
+ADMIN_ROUTER_RE = re.compile(
+    r'(?P<lhs>[A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*NewAdminRouter\s*\(\s*'
+    r'(?P<rhs>[A-Za-z_][A-Za-z0-9_.]*)\s*,\s*"(?P<prefix>[^"]*)"'
+)
 PLAIN_SUBROUTER_RE = re.compile(
     r'(?P<lhs>[A-Za-z_][A-Za-z0-9_]*)\s*:?=\s*(?P<rhs>[A-Za-z_][A-Za-z0-9_.]*)\s*\.\s*'
     r'Subrouter\s*\(\s*\)'
@@ -131,9 +137,10 @@ def normalise(path):
     compare equal. Query strings are dropped, duplicate and trailing slashes
     are removed.
 
-    A trailing run of adjacent placeholders is collapsed to one: a placeholder
-    with no ``/`` before it is not a new path segment, it is the CLI appending
-    a query string (``"/v1/vault/secrets/" + name + q``).
+    A placeholder appended straight onto a literal segment (no ``/`` before
+    it) is not a new path segment -- it is the CLI interpolating a query
+    string or trailing value (``"/v1/vault/secrets" + id + q``) -- so it is
+    dropped from the end of the path.
     """
     path = path.replace("%s", "{}")
     path = re.sub(r"\{[^}]*\}", "{}", path)
@@ -141,8 +148,33 @@ def normalise(path):
     path = re.sub(r"/+", "/", path)
     if len(path) > 1:
         path = path.rstrip("/")
-    path = re.sub(r"(?:\{\})+$", "{}", path)
+    # Drop placeholders glued to the end of a literal segment (query suffix).
+    path = re.sub(r"(?<!/)\{\}(?:\{\})*$", "", path)
     return path
+
+
+def path_matches(cli_path, platform_path):
+    """Does a normalised CLI path match a normalised platform route?
+
+    The CLI always emits a fixed segment or ``{}`` for a dynamic value. The
+    platform route has literal segments and ``{}`` parameters. A platform
+    parameter matches any single CLI segment (literal or dynamic). A platform
+    literal requires the same literal on the CLI side: a CLI ``{}`` is a
+    dynamically-built segment that cannot be proven to equal a specific
+    literal, so it is treated as unmatched rather than silently accepted.
+    """
+    c = cli_path.split("/")
+    p = platform_path.split("/")
+    if len(c) != len(p):
+        return False
+    for cs, ps in zip(c, p):
+        if ps == "{}":
+            continue
+        if cs == "{}":
+            return False
+        if cs != ps:
+            return False
+    return True
 
 
 def cluster_of(path):
@@ -186,6 +218,8 @@ def resolve_local_prefixes(text):
         pending.append((m.group("lhs"), m.group("rhs"), m.group("prefix")))
     for m in PLAIN_SUBROUTER_RE.finditer(text):
         pending.append((m.group("lhs"), m.group("rhs"), ""))
+    for m in ADMIN_ROUTER_RE.finditer(text):
+        pending.append((m.group("lhs"), m.group("rhs"), m.group("prefix")))
 
     def base(recv):
         if recv in prefixes:
@@ -348,13 +382,21 @@ def cli_paths():
 # --------------------------------------------------------------------------
 
 def build_report(cli, platform, source, dropped, file_count):
-    broken = sorted(p for p in cli if p not in platform)
+    platform_list = sorted(platform)
+
+    def has_platform_match(cp):
+        return any(path_matches(cp, pp) for pp in platform_list)
+
+    def is_called(pp):
+        return any(path_matches(cp, pp) for cp in cli)
+
+    broken = sorted(p for p in cli if not has_platform_match(p))
     external = sorted(
         p for p in broken if any(p.startswith(pref) for pref in EXTERNAL_PREFIXES)
     )
     broken_real = [p for p in broken if p not in external]
-    matched = sorted(p for p in cli if p in platform)
-    uncalled = sorted(p for p in platform if p not in cli)
+    matched = sorted(p for p in cli if has_platform_match(p))
+    uncalled = sorted(p for p in platform_list if not is_called(p))
 
     clusters = Counter(cluster_of(p) for p in uncalled)
     top = clusters.most_common(15)

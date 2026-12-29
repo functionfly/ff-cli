@@ -7,14 +7,26 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/zalando/go-keyring"
+
+	"github.com/functionfly/ff-cli/internal/version"
 )
+
+func cliVersionShort() string { return version.Short() }
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
 
 const (
 	keyringService = "functionfly"
@@ -100,6 +112,7 @@ type UserInfo struct {
 	Email     string `json:"email"`
 	Provider  string `json:"provider"`
 	AvatarURL string `json:"avatar_url,omitempty"`
+	Plan      string `json:"plan,omitempty"`
 }
 
 func credentialsPath() (string, error) {
@@ -428,14 +441,17 @@ func RefreshCredentials(ctx context.Context) (*Credentials, error) {
 	}
 
 	baseURL := resolveBaseURL()
-	data := url.Values{}
-	data.Set("refresh_token", creds.RefreshToken)
-
-	req, err := http.NewRequestWithContext(ctx, "POST", baseURL+"/auth/refresh", strings.NewReader(data.Encode()))
+	payload, err := json.Marshal(map[string]string{"refresh_token": creds.RefreshToken})
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	req, err := http.NewRequestWithContext(ctx, "POST", baseURL+"/v1/auth/refresh", strings.NewReader(string(payload)))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "ff-cli/"+cliVersionShort())
 
 	client := &http.Client{Timeout: 15 * time.Second}
 	resp, err := client.Do(req)
@@ -465,7 +481,7 @@ func RefreshCredentials(ctx context.Context) (*Credentials, error) {
 	if out.RefreshToken != "" {
 		creds.RefreshToken = out.RefreshToken
 	}
-	creds.ExpiresAt = resolveExpiresAt(out.ExpiresAt)
+	creds.ExpiresAt = resolveTokenExpiry(out.Token, out.ExpiresAt)
 
 	if err := SaveCredentials(creds); err != nil {
 		return nil, fmt.Errorf("could not save refreshed credentials: %w", err)

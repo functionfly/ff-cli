@@ -120,26 +120,6 @@ func runFCIInit(name string, opts fciInitOpts) error {
 	return nil
 }
 
-func isValidImplantName(s string) bool {
-	if s == "" || len(s) > 63 {
-		return false
-	}
-	for i, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z':
-		case r >= 'A' && r <= 'Z':
-		case r >= '0' && r <= '9':
-		case r == '-':
-			if i == 0 || i == len(s)-1 {
-				return false
-			}
-		default:
-			return false
-		}
-	}
-	return true
-}
-
 func promptOrDefault(value, label string, options []string, def string, noPrompt bool) string {
 	if value != "" {
 		return value

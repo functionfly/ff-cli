@@ -49,9 +49,9 @@ type DelegationChainEntry struct {
 }
 
 type DelegationChainResponse struct {
-	ChainID     string                 `json:"chain_id"`
-	ChainValid  bool                   `json:"chain_valid"`
-	ChainLength int                    `json:"chain_length"`
+	ChainID      string                 `json:"chain_id"`
+	ChainValid   bool                   `json:"chain_valid"`
+	ChainLength  int                    `json:"chain_length"`
 	Attestations []DelegationChainEntry `json:"attestations"`
 }
 
@@ -151,8 +151,14 @@ func runTrustChain(chainID string, doVerify, asJSON bool) error {
 }
 
 func truncateString(s string, maxLen int) string {
+	if maxLen <= 0 {
+		return ""
+	}
 	if len(s) <= maxLen {
 		return s
+	}
+	if maxLen <= 2 {
+		return s[:maxLen]
 	}
 	return s[:maxLen-2] + ".."
 }

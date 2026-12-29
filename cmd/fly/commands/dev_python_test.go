@@ -68,15 +68,10 @@ func TestPythonExecutor_RunsHandler(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "main.py"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(tmp); err != nil {
-		t.Fatal(err)
-	}
-	// Restore the *original* working directory, not "/". Chdir("/") leaves
-	// every test that runs after this one in the filesystem root, where
-	// relative fixture paths resolve differently. This was the root cause of
-	// intermittent failures elsewhere in the package.
-	cwd, _ := os.Getwd()
-	t.Cleanup(func() { _ = os.Chdir(cwd) })
+	// t.Chdir restores the original working directory when the test ends,
+	// before t.TempDir() attempts to delete the directory (which fails on
+	// Windows while the process still has it as its cwd).
+	t.Chdir(tmp)
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 15000}
 	ex := newPythonExecutor(mf, "main.py")
@@ -114,15 +109,7 @@ func TestPythonExecutor_HandlerErrorReturns500(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tmp, "main.py"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(tmp); err != nil {
-		t.Fatal(err)
-	}
-	// Restore the *original* working directory, not "/". Chdir("/") leaves
-	// every test that runs after this one in the filesystem root, where
-	// relative fixture paths resolve differently. This was the root cause of
-	// intermittent failures elsewhere in the package.
-	cwd, _ := os.Getwd()
-	t.Cleanup(func() { _ = os.Chdir(cwd) })
+	t.Chdir(tmp)
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 15000}
 	ex := newPythonExecutor(mf, "main.py")
@@ -153,15 +140,7 @@ async def fetch(request, env, ctx):
 	if err := os.WriteFile(filepath.Join(tmp, "main.py"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(tmp); err != nil {
-		t.Fatal(err)
-	}
-	// Restore the *original* working directory, not "/". Chdir("/") leaves
-	// every test that runs after this one in the filesystem root, where
-	// relative fixture paths resolve differently. This was the root cause of
-	// intermittent failures elsewhere in the package.
-	cwd, _ := os.Getwd()
-	t.Cleanup(func() { _ = os.Chdir(cwd) })
+	t.Chdir(tmp)
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 200}
 	ex := newPythonExecutor(mf, "main.py")

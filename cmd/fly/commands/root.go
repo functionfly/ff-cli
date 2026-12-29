@@ -39,13 +39,32 @@ Go from idea → global API in under 60 seconds.
   ff rollback           Roll back to a previous version
   ff env                Manage environment variables
   ff secrets            Manage secrets
-   ff trust              Manage trust, attestations, and verification
-   ff sec               Security manifest commands (.ffsec, .ffbin, .ffpolicy)
-   ff project           Manage FunctionFly projects (.ffproj)
-   ff tui               Launch the interactive neon dashboard
-   ff status           List every deployed function for the current user
+  ff trust              Manage trust, attestations, and verification
+  ff vault              Manage the encrypted secrets vault
+  ff sec                Security manifest commands (.ffsec, .ffbin, .ffpolicy)
+  ff project            Manage FunctionFly projects (.ffproj)
+  ff tui                Launch the interactive neon dashboard
+  ff status             List every deployed function for the current user
+  ff function info      Detailed function information
+  ff diff               Compare function versions or environments
+  ff exec-history       View past function executions
+  ff analytics          Rich analytics beyond basic stats
+  ff notify             Webhook and notification management
+  ff dna                View function DNA, mutations, variants
+  ff time-machine       Replay and inspect past function states
+  ff embed              Generate SDK snippets for a function
+  ff state              Manage function state fabric
+  ff billing            Manage billing and plan
+  ff user               Manage user profile
+  ff api-keys           Manage API keys for CI/CD
+  ff apps               Manage applications
+  ff run                Execute a deployed function
+  ff search             Search the public function registry
+  ff list               List deployed functions
+  ff delete             Delete a deployed function
+  ff fci                Manage capability implants (alias: implant)
   ff api <METHOD> <PATH>
-                      Call any FunctionFly API route (raw escape hatch)
+                       Call any FunctionFly API route (raw escape hatch)
   ff whoami             Show current logged-in user
    ff logout             Clear stored credentials
    ff completion         Generate shell completion scripts
@@ -104,23 +123,41 @@ for the full .fn → .ffn → .ffpkg format specification.`,
 		NewManifestCmd(),
 		NewTestCmd(),
 		NewUpdateCmd(),
+		NewListCmd(),
+		NewDeleteCmd(),
+		NewSearchCmd(),
+		NewRunCmd(),
+		NewEmbedCmd(),
+		NewDNACmd(),
+		NewTimeMachineCmd(),
+		NewExecHistoryCmd(),
+		NewDiffCmd(),
+		NewTrustCmd(),
 		NewStatsCmd(),
+		NewAnalyticsCmd(),
 		NewLogsCmd(),
 		NewRollbackCmd(),
 		NewHealthCmd(),
 		NewCanaryCmd(),
 		NewEnvCmd(),
 		NewSecretsCmd(),
+		NewVaultCmd(),
 		NewScheduleCmd(),
+		NotifyCmd(),
 		NewDreCmd(),
 		NewCompletionCmd(root),
 		NewCompletionsAliasCmd(root),
 		NewDoctorCmd(),
 		NewChangelogCmd(),
 		BackendCmd(),
+		AppsCmd(),
+		APIKeysCmd(),
+		FunctionCmd(),
+		StateCmd(),
+		BillingCmd(),
+		UserCmd(),
 		FlypyCmd(),
 		CompileCmd(),
-		NewTrustCmd(),
 		NewFCICmd(),
 		NewAgentCmd(),
 		NewSecCmd(),
@@ -134,12 +171,12 @@ for the full .fn → .ffn → .ffpkg format specification.`,
 		NewPackCmd(),
 		NewUnpackCmd(),
 		NewInstallRuntimesCmd(),
+		NewRuntimesCmd(),
 		NewProfileCmd(),
 		NewUseCmd(),
 		NewAliasCmd(),
 		NewStatusCmd(),
 		NewFmtCmd(),
-		NewDiffCmd(),
 		NewOpenCmd(),
 		NewAPICommand(),
 	)

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/version"
 )
 
 // NewDreCmd returns the "ff dre" command and subcommands.
@@ -28,7 +30,7 @@ func NewDreRegenerateBootstrapCmd() *cobra.Command {
 		Use:   "regenerate-bootstrap",
 		Short: "Regenerate bootstrap FXCERTs with the current node key (signed certs)",
 		Long:  "Calls the API to delete existing bootstrap certificates and re-create them using the server's DRE_NODE_PRIVATE_KEY so the UI shows Node Key ID. Optional --author limits to one author (e.g. functionfly).",
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := NewAPIClient()
 			if err != nil {
 				return err
@@ -44,7 +46,7 @@ func NewDreRegenerateBootstrapCmd() *cobra.Command {
 			if c.Token != "" {
 				req.Header.Set("Authorization", "Bearer "+c.Token)
 			}
-			req.Header.Set("User-Agent", "ff-cli/1.0.0")
+			req.Header.Set("User-Agent", "ff-cli/"+version.Short())
 			// Regeneration can take a while; use a longer timeout (2 min)
 			client := &http.Client{Timeout: 120 * time.Second}
 			resp, err := client.Do(req)

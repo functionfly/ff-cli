@@ -2,9 +2,9 @@ package commands
 
 import (
 	"fmt"
-	goRuntime "runtime"
 	"os"
 	"path/filepath"
+	goRuntime "runtime"
 
 	"github.com/functionfly/ff-cli/internal/devserver"
 	"github.com/functionfly/ff-cli/internal/devserver/runtime"

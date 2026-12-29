@@ -67,13 +67,13 @@ func newVaultListCmd() *cobra.Command {
 			}
 
 			var secrets []struct {
-				ID          string `json:"id"`
-				Name        string `json:"name"`
-				SecretType  string `json:"secret_type"`
-				Status      string `json:"status"`
-				ZKMode      bool   `json:"zk_mode"`
-				CreatedAt   string `json:"created_at"`
-				LastUsedAt  string `json:"last_used_at,omitempty"`
+				ID         string `json:"id"`
+				Name       string `json:"name"`
+				SecretType string `json:"secret_type"`
+				Status     string `json:"status"`
+				ZKMode     bool   `json:"zk_mode"`
+				CreatedAt  string `json:"created_at"`
+				LastUsedAt string `json:"last_used_at,omitempty"`
 			}
 			if err := client.Get(path, &secrets); err != nil {
 				return fmt.Errorf("could not fetch secrets: %w", err)

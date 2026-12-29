@@ -40,9 +40,9 @@ func TestParseAuthorNameRef(t *testing.T) {
 // is exactly the FX page on the configured FunctionFly API host.
 func TestOpenFnURLConstruction(t *testing.T) {
 	cases := []struct {
-		ref     string
-		env     string
-		want    string
+		ref  string
+		env  string
+		want string
 	}{
 		{"alice/hello", "", "https://api.functionfly.com/fx/alice/hello"},
 		{"alice/hello", "production", "https://api.functionfly.com/fx/alice/hello?env=production"},

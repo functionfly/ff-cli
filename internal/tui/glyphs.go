@@ -40,9 +40,9 @@ const (
 
 // Decorative ASCII glyphs for cyberpunk accents.
 const (
-	GlyphCircuit  = "⏚" // earth-ground symbol — used in headers
-	GlyphPower    = "⏻" // power symbol — used in status
-	GlyphAntenna  = "⏚" // alternate circuit
+	GlyphCircuit  = "⏚"  // earth-ground symbol — used in headers
+	GlyphPower    = "⏻"  // power symbol — used in status
+	GlyphAntenna  = "⏚"  // alternate circuit
 	GlyphScan     = "◢◣" // scanline accent
 	GlyphDiamond  = "◇"
 	GlyphDiamondF = "◆"

@@ -68,11 +68,11 @@ func runFCIRemove(id, version string) error {
 	}
 
 	var resp struct {
-		ID         string `json:"id"`
-		Version    string `json:"version,omitempty"`
-		Removed    bool   `json:"removed"`
-		RemovedAt  string `json:"removed_at"`
-		OtherVersions int `json:"other_versions,omitempty"`
+		ID            string `json:"id"`
+		Version       string `json:"version,omitempty"`
+		Removed       bool   `json:"removed"`
+		RemovedAt     string `json:"removed_at"`
+		OtherVersions int    `json:"other_versions,omitempty"`
 	}
 	if err := client.Delete(path, &resp); err != nil {
 		return fmt.Errorf("remove failed: %w", err)

@@ -57,6 +57,7 @@ type StatsResponse struct {
 	TotalCalls   int64   `json:"total_calls"`
 	SuccessRate  float64 `json:"success_rate"`
 	AvgLatencyMs float64 `json:"avg_latency_ms"`
+	P95LatencyMs float64 `json:"p95_latency_ms,omitempty"`
 	Revenue      float64 `json:"revenue"`
 	Period       string  `json:"period"`
 	DailyCalls   []int64 `json:"daily_calls,omitempty"`
