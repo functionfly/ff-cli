@@ -447,11 +447,7 @@ a mismatch as recorded, never as a failed proof.`,
 				return fmt.Errorf("version %s not found for %s", version, ref.Address())
 			}
 
-			home, err := os.UserHomeDir()
-			if err != nil {
-				return err
-			}
-			dir := filepath.Join(home, ".ff", "registry", ref.Scope, ref.Name, version)
+			dir := filepath.Join(ffHomeDir(), "registry", ref.Scope, ref.Name, version)
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				return fmt.Errorf("could not create install dir: %w", err)
 			}

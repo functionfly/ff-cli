@@ -49,11 +49,7 @@ func DefaultConfig() *GlobalConfig {
 }
 
 func configPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("could not determine home directory: %w", err)
-	}
-	return filepath.Join(home, ".ff", "config.yaml"), nil
+	return filepath.Join(ffHomeDir(), "config.yaml"), nil
 }
 
 // ConfigPath returns the path to the global config file (~/.ff/config.yaml).

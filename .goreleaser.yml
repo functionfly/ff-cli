@@ -96,25 +96,23 @@ checksum:
 #
 # The cosign public key is discovered from the certificate's Rekor entry;
 # `cosign verify-blob` performs that lookup by default.
+#
+# GoReleaser's sign fields take the output *names*, and the `${artifact}`,
+# `${signature}` and `${certificate}` variables are provided for `args`.
+# The resulting `checksums.txt.sig` and `checksums.txt.pem` are recorded as
+# release artifacts automatically (a top-level `extra_files` key is not a
+# valid GoReleaser config field and fails `goreleaser check`).
 signs:
   - artifacts: checksum
     cmd: cosign
-    certificate: "${COSIGN_CERT}"
+    signature: "${artifact}.sig"
+    certificate: "${artifact}.pem"
     args:
       - "sign-blob"
-      - "--output-certificate=${COSIGN_CERT}"
-      - "--output-signature=${SIGNATURE}"
+      - "--yes"
+      - "--output-certificate=${certificate}"
+      - "--output-signature=${signature}"
       - "${artifact}"
-    signature: "${SIGNATURE}"
-    ids:
-      - checksum
-
-# The certificate is published next to the signature so a verifier can
-# establish WHICH identity signed the checksum without trusting a local
-# key file.
-extra_files:
-  - glob: "*.pem"
-    name_template: "{{ .ArtifactName }}"
 
 release:
   github:

@@ -176,11 +176,12 @@ The CLI reads config from (in order of precedence):
 
 ### Environment variables
 
-| Variable     | Default                       | Description                   |
-| ------------ | ----------------------------- | ----------------------------- |
-| `FF_API_URL` | `https://api.functionfly.com` | API endpoint                  |
-| `FF_TOKEN`   | —                             | Auth token (skips `ff login`) |
-| `FF_CONFIG`  | `~/.ff/config.yaml`           | Config file path              |
+| Variable     | Default                       | Description                                        |
+| ------------ | ----------------------------- | -------------------------------------------------- |
+| `FF_API_URL` | `https://api.functionfly.com` | API endpoint                                       |
+| `FF_TOKEN`   | —                             | Auth token (skips `ff login`)                      |
+| `FF_CONFIG`  | `~/.ff/config.yaml`           | Config file path                                   |
+| `FF_HOME`    | `~/.ff`                       | State dir for config, credentials, profiles, aliases and history |
 
 ### manifest.yaml
 

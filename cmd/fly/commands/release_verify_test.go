@@ -3,6 +3,7 @@ package commands
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -113,5 +114,38 @@ func TestReleaseVerifier_DefaultsArePinned(t *testing.T) {
 	}
 	if releaseRepo != "functionfly/ff-cli" {
 		t.Errorf("releaseRepo = %q", releaseRepo)
+	}
+}
+
+// cosign's --certificate-identity is an exact match, so the verified
+// identity has to be a regexp anchored to this repo's release workflow on
+// a version tag. A pattern that matched another repo or a branch would let a
+// valid signature from a different identity through.
+func TestReleaseIdentityRegexp(t *testing.T) {
+	pattern := releaseIdentityRegexp(releaseRepo)
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		t.Fatalf("releaseIdentityRegexp(%q) does not compile: %v", releaseRepo, err)
+	}
+	accept := []string{
+		"https://github.com/functionfly/ff-cli/.github/workflows/release.yml@refs/tags/v1.2.3",
+		"https://github.com/functionfly/ff-cli/.github/workflows/release.yml@refs/tags/v0.0.1-rc.1",
+	}
+	for _, identity := range accept {
+		if !re.MatchString(identity) {
+			t.Errorf("pattern %q should accept %q", pattern, identity)
+		}
+	}
+	reject := []string{
+		"https://github.com/evil/ff-cli/.github/workflows/release.yml@refs/tags/v1.2.3",
+		"https://github.com/functionfly/ff-cli/.github/workflows/other.yml@refs/tags/v1.2.3",
+		"https://github.com/functionfly/ff-cli/.github/workflows/release.yml@refs/heads/main",
+		"https://github.com/functionfly/ff-cli/.github/workflows/release.yml@refs/tags/1.2.3",
+		"xhttps://github.com/functionfly/ff-cli/.github/workflows/release.yml@refs/tags/v1.2.3",
+	}
+	for _, identity := range reject {
+		if re.MatchString(identity) {
+			t.Errorf("pattern %q should reject %q", pattern, identity)
+		}
 	}
 }

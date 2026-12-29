@@ -116,11 +116,7 @@ type UserInfo struct {
 }
 
 func credentialsPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("could not determine home directory: %w", err)
-	}
-	return filepath.Join(home, ".ff", "credentials.json"), nil
+	return filepath.Join(ffHomeDir(), "credentials.json"), nil
 }
 
 // requireAuth is a convenience wrapper that returns a CLIError-tagged
@@ -298,7 +294,11 @@ func loadCredentialsFromFile() (*Credentials, error) {
 	if !errors.Is(err, errCredentialsMissing) {
 		return nil, err
 	}
-	creds, legacyErr := loadFromPath(legacyCredentialsPath())
+	legacyPath := legacyCredentialsPath()
+	if legacyPath == "" {
+		return nil, fmt.Errorf("not logged in\n   → Run: ff login")
+	}
+	creds, legacyErr := loadFromPath(legacyPath)
 	if legacyErr != nil {
 		// Neither path had credentials — preserve the user-friendly
 		// "not logged in" wording for callers (and `ff whoami`).
@@ -307,8 +307,8 @@ func loadCredentialsFromFile() (*Credentials, error) {
 	// Atomically copy the legacy file into the canonical path, then
 	// remove the legacy file. If the rename fails, leave both files
 	// in place rather than losing the user's credentials.
-	if err := copyFileAtomic(legacyCredentialsPath(), canonicalCredentialsPath(), 0o600); err == nil {
-		if rmErr := os.Remove(legacyCredentialsPath()); rmErr == nil {
+	if err := copyFileAtomic(legacyPath, canonicalCredentialsPath(), 0o600); err == nil {
+		if rmErr := os.Remove(legacyPath); rmErr == nil {
 			fmt.Fprintf(os.Stderr, "⚠️  Migrated credentials from ~/.functionfly/credentials.json → ~/.ff/credentials.json\n")
 		}
 	}
@@ -338,14 +338,15 @@ func loadFromPath(path string) (*Credentials, error) {
 }
 
 func canonicalCredentialsPath() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(home, ".ff", "credentials.json")
+	return filepath.Join(ffHomeDir(), "credentials.json")
 }
 
 func legacyCredentialsPath() string {
+	// FF_HOME is an isolated state directory (tests, CI, sandboxes): never
+	// import credentials from the real user's home into it.
+	if strings.TrimSpace(os.Getenv("FF_HOME")) != "" {
+		return ""
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return ""

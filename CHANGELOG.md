@@ -19,7 +19,15 @@ ISO format; categories match the in-process `Changelog` entries shown by
   pipeline now produces a cosign keyless signature over `checksums.txt`, the
   installers fail CLOSED when the checksum file is absent (they used to
   install silently), and `ff self-update` verifies the signature before it
-  downloads anything.
+  downloads anything. The GoReleaser config previously failed to load (an
+  invalid top-level `extra_files` key) and pointed the signer at unset
+  variables; it now uses the documented `${artifact}`/`${signature}`/
+  `${certificate}` variables and a snapshot release produces
+  `checksums.txt.sig` and `checksums.txt.pem` (the only remaining
+  `goreleaser check` warning is the soft-deprecated `brews` block). The
+  signature check is pinned with `--certificate-identity-regexp`: cosign's
+  `--certificate-identity` is an exact match, so the old `@refs/tags/v*`
+  value could never match a release tag.
 - **A second, plaintext-only credential store existed** alongside the
   keyring-backed one, and `ff fci publish` sent UNAUTHENTICATED requests
   when the token was empty. The stores are consolidated into one resolver
@@ -83,6 +91,10 @@ Every item below was a command that could only fail for a user: the CLI called
 an endpoint the backend never registered, so the request 404'd and the CLI
 reported it as a server error rather than a client bug.
 
+- **`FF_HOME` only redirected `profiles.yaml` and `history.jsonl`.** It now
+  also redirects `config.yaml`, `aliases.yaml`, `credentials.json` (without
+  importing the real `~/.functionfly` legacy file) and the registry cache, so
+  sandboxed and CI runs never read or write the user's real `~/.ff`.
 - **`ff build` / `ff init` could not work at all.** Three mutually incompatible
   manifest filenames existed across the codebase. `manifest.yaml` is now
   canonical everywhere (matching the backend's `ffn.ManifestFileName`);

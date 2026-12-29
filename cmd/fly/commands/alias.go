@@ -35,11 +35,7 @@ var (
 )
 
 func defaultAliasesPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".ff", "aliases.yaml"), nil
+	return filepath.Join(ffHomeDir(), "aliases.yaml"), nil
 }
 
 // AliasesPath returns the on-disk path to aliases.yaml. Exposed for

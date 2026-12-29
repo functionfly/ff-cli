@@ -131,14 +131,16 @@ curl -fsSL "$CERT_URL" -o "/tmp/ff_checksums.txt.pem" || {
   exit 1
 }
 
-# --certificate-identity pins the identity to this repository's release
-# workflow, and --certificate-oidc-issuer pins the issuer. Both are
-# required: without them cosign would accept ANY valid keyless signature.
-COSIGN_IDENTITY="${FF_COSIGN_IDENTITY:-https://github.com/${REPO}/.github/workflows/release.yml@refs/tags/v*}"
+# --certificate-identity-regexp pins the identity to this repository's
+# release workflow on a version tag, and --certificate-oidc-issuer pins the
+# issuer. Both are required: without them cosign would accept ANY valid
+# keyless signature. (--certificate-identity is an exact match, so the tag
+# must be matched as a regexp.)
+COSIGN_IDENTITY_REGEXP="${FF_COSIGN_IDENTITY:-^https://github[.]com/${REPO}/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$}"
 if ! cosign verify-blob \
     --certificate "/tmp/ff_checksums.txt.pem" \
     --signature "/tmp/ff_checksums.txt.sig" \
-    --certificate-identity "$COSIGN_IDENTITY" \
+    --certificate-identity-regexp "$COSIGN_IDENTITY_REGEXP" \
     --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
     "/tmp/ff_checksums.txt" >/dev/null 2>&1; then
   echo "Release signature verification FAILED — refusing to install." >&2

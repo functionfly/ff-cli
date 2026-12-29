@@ -91,16 +91,18 @@ function Main {
             Write-Die "Could not download the release signature - refusing to install an unverified binary."
         }
 
-        $identity = if ($env:FF_COSIGN_IDENTITY) {
+        # --certificate-identity is an exact match, so match the release tag
+        # with --certificate-identity-regexp instead.
+        $identityRegexp = if ($env:FF_COSIGN_IDENTITY) {
             $env:FF_COSIGN_IDENTITY
         } else {
-            "https://github.com/$Repo/.github/workflows/release.yml@refs/tags/v*"
+            "^https://github[.]com/$Repo/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$"
         }
 
         & cosign verify-blob `
             --certificate $certPath `
             --signature $signaturePath `
-            --certificate-identity $identity `
+            --certificate-identity-regexp $identityRegexp `
             --certificate-oidc-issuer "https://token.actions.githubusercontent.com" `
             $checksumsPath | Out-Null
         if ($LASTEXITCODE -ne 0) {

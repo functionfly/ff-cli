@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/creativeprojects/go-selfupdate"
@@ -151,14 +152,16 @@ func verifyReleaseChecksum(ctx context.Context, v *releaseVerifier, rel *selfupd
 		return fmt.Errorf("cosign is required to verify the release but was not found in PATH: %w", err)
 	}
 
-	identity := os.Getenv("FF_COSIGN_IDENTITY")
-	if identity == "" {
-		identity = fmt.Sprintf("https://github.com/%s/.github/workflows/release.yml@refs/tags/v*", v.repo)
+	// cosign's --certificate-identity is an exact string match, so a release
+	// tag (which varies per release) has to be matched as a regexp.
+	identityRegexp := os.Getenv("FF_COSIGN_IDENTITY")
+	if identityRegexp == "" {
+		identityRegexp = releaseIdentityRegexp(v.repo)
 	}
 
 	// cosign verify-blob reads the blob from stdin when given "-".
 	cmd := exec.CommandContext(ctx, cosign, "verify-blob",
-		"--certificate-identity", identity,
+		"--certificate-identity-regexp", identityRegexp,
 		"--certificate-oidc-issuer", releaseOIDCIssuer,
 		"-",
 	)
@@ -187,6 +190,16 @@ func verifyReleaseChecksum(ctx context.Context, v *releaseVerifier, rel *selfupd
 		return fmt.Errorf("release signature verification failed: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// releaseIdentityRegexp returns the anchored cosign certificate-identity
+// pattern for this repository's tag-triggered release workflow.
+//
+// The keyless certificate's identity is the workflow ref including the tag,
+// e.g. https://github.com/functionfly/ff-cli/.github/workflows/release.yml@refs/tags/v1.2.3.
+// Only this repository's release workflow on a version tag matches.
+func releaseIdentityRegexp(repo string) string {
+	return fmt.Sprintf(`^https://github[.]com/%s/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$`, regexp.QuoteMeta(repo))
 }
 
 // fetchReleaseAsset downloads a release asset over HTTPS.
