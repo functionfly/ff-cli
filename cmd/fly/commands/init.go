@@ -146,13 +146,13 @@ func generateTemplateFiles(name, template string) (map[string]string, error) {
 name: %s
 version: 0.1.0
 runtime: %s
-entry: %s
-description: %s
+deterministic: true
 timeout_ms: %d
 memory_mb: %d
-deterministic: true
+description: %s
+entry: %s
 idempotent: true%s
-`, name, runtimeForTemplate(template), entryForTemplate(template), yamlDescription(description), timeoutForTemplate(template), memoryForTemplate(template), scheduleForTemplate(template))
+`, name, runtimeForTemplate(template), timeoutForTemplate(template), memoryForTemplate(template), yamlDescription(description), entryForTemplate(template), scheduleForTemplate(template))
 
 	switch template {
 	case "typescript":

@@ -1,6 +1,8 @@
 package commands
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -59,6 +61,28 @@ func TestRunInit_RejectsTraversal(t *testing.T) {
 			}
 			if !contains(err.Error(), "invalid function name") {
 				t.Errorf("error message unexpected for %q: %v", name, err)
+			}
+		})
+	}
+}
+
+func TestGenerateTemplateFiles_ManifestIsCanonical(t *testing.T) {
+	for _, tmpl := range validTemplateList() {
+		t.Run(tmpl, func(t *testing.T) {
+			files, err := generateTemplateFiles("smoke-fn", tmpl)
+			if err != nil {
+				t.Fatalf("generateTemplateFiles: %v", err)
+			}
+			manifest, ok := files["manifest.yaml"]
+			if !ok {
+				t.Fatal("manifest.yaml missing")
+			}
+			p := filepath.Join(t.TempDir(), "manifest.yaml")
+			if err := os.WriteFile(p, []byte(manifest), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := runFmt(p, true, false); err != nil {
+				t.Errorf("fresh %s manifest fails ff fmt --check: %v", tmpl, err)
 			}
 		})
 	}
