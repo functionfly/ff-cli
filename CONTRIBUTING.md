@@ -111,7 +111,7 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The release workflow builds binaries for linux/darwin/windows (amd64/arm64), creates Homebrew formula, deb/rpm/apk packages, and publishes a GitHub release.
+The release workflow builds binaries for linux/darwin/windows (amd64/arm64), creates the Homebrew cask (published to `functionfly/homebrew-tap`), deb/rpm/apk packages, and publishes a GitHub release.
 
 ## License
 

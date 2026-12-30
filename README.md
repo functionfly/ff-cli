@@ -16,7 +16,7 @@ curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/ins
 
 ```bash
 brew tap functionfly/homebrew-tap
-brew install ff
+brew install --cask ff
 ```
 
 **Windows (PowerShell)**
@@ -288,7 +288,7 @@ GoReleaser produces signed releases (cosign-signed `checksums.txt`):
 
 - Linux/macOS/Windows binaries (amd64 + arm64)
 - `.deb`, `.rpm`, `.apk` packages
-- Homebrew formula update
+- Homebrew cask update (`functionfly/homebrew-tap`)
 - GitHub Release with changelog
 
 ---

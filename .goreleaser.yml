@@ -54,8 +54,17 @@ nfpms:
       - apk
     bindir: /usr/local/bin
 
-brews:
+# Homebrew Cask published to functionfly/homebrew-tap (Casks/ff.rb).
+#
+# `brews` (formulae) is deprecated in GoReleaser v2; `homebrew_casks` is the
+# supported replacement. The binary is not Apple-notarized, so the post-install
+# hook clears the quarantine attribute from the staged binary — without it
+# macOS Gatekeeper rejects the downloaded `ff` with "cannot be opened".
+# Users install with `brew install --cask ff` (see README).
+homebrew_casks:
   - name: ff
+    binaries:
+      - ff
     repository:
       owner: functionfly
       name: homebrew-tap
@@ -66,8 +75,12 @@ brews:
     ids:
       - default
     skip_upload: false
-    install: |
-      bin.install "ff"
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/ff"]
+          end
 
 checksum:
   name_template: "checksums.txt"

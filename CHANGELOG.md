@@ -23,8 +23,11 @@ ISO format; categories match the in-process `Changelog` entries shown by
   invalid top-level `extra_files` key) and pointed the signer at unset
   variables; it now uses the documented `${artifact}`/`${signature}`/
   `${certificate}` variables and a snapshot release produces
-  `checksums.txt.sig` and `checksums.txt.pem` (the only remaining
-  `goreleaser check` warning is the soft-deprecated `brews` block). The
+  `checksums.txt.sig` and `checksums.txt.pem`. Homebrew publishing now uses
+  the supported `homebrew_casks` block (with a quarantine-removal post-install
+  hook for the unsigned binary) instead of the deprecated `brews` formula
+  block, so `goreleaser check` passes cleanly; install with
+  `brew install --cask ff`. The
   signature check is pinned with `--certificate-identity-regexp`: cosign's
   `--certificate-identity` is an exact match, so the old `@refs/tags/v*`
   value could never match a release tag.
