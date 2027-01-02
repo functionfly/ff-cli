@@ -25,10 +25,19 @@ concurrency:
 permissions:
   contents: read
 
+# All jobs run on the self-hosted runners registered for this repository
+# (labels: self-hosted, linux|windows, ff-cli). GitHub-hosted runners are
+# unavailable while the account is billing-locked; self-hosted jobs do not
+# consume hosted minutes.
+#
+# This repository is public, so fork pull requests must never reach the
+# self-hosted runners: `if` on every job skips them. Same-repository pull
+# requests (branches in this repository) still run.
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -37,12 +46,17 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # go install writes to $(go env GOPATH)/bin, which is not on PATH on
+      # the self-hosted runner service.
       - name: Run golangci-lint
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 && golangci-lint run --timeout=5m ./...
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
+          "$(go env GOPATH)/bin/golangci-lint" run --timeout=5m ./...
 
   security:
     name: Security
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -52,7 +66,9 @@ jobs:
           cache: true
 
       - name: Run govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0 && govulncheck ./...
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
 
       # gosec is PINNED to a release tag.
       #
@@ -73,11 +89,19 @@ jobs:
 
   test:
     name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(matrix.runner) }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: linux
+            runner: '["self-hosted","linux","ff-cli"]'
+          - os: windows
+            runner: '["self-hosted","windows","ff-cli"]'
+          # macOS is not in the matrix while the account is billing-locked: it
+          # would need either a hosted macos-latest runner or a self-hosted
+          # macOS runner. Restore it when either is available.
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -91,7 +115,8 @@ jobs:
 
   integration:
     name: Integration Tests
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     needs: test
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -114,7 +139,8 @@ jobs:
 
   route-coverage:
     name: Route coverage
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -137,7 +163,8 @@ jobs:
 
   securitymanifest-parity:
     name: Security manifest parity
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -161,7 +188,8 @@ jobs:
 
   build:
     name: Build (snapshot)
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:

@@ -14,10 +14,14 @@ permissions:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
+# Runs on the repository's self-hosted Linux runner (labels:
+# self-hosted, linux, ff-cli): GitHub-hosted runners are unavailable while
+# the account is billing-locked. The workflow only triggers on trusted tag
+# pushes, so no untrusted pull request code reaches the runner.
 jobs:
   test:
     name: Pre-release Tests
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
@@ -37,7 +41,7 @@ jobs:
   release:
     name: Release
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, ff-cli]
     # Keyless signing needs an OIDC token, which GitHub issues only to a
     # job whose id-token permission is granted. Without this the cosign
     # sign step cannot obtain an identity and the release fails.
