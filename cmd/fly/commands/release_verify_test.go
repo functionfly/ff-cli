@@ -6,6 +6,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -222,5 +226,67 @@ func TestReleaseIdentityRegexp(t *testing.T) {
 		if re.MatchString(identity) {
 			t.Errorf("pattern %q should reject %q", pattern, identity)
 		}
+	}
+}
+
+// The pinned verifier digests are the trust anchor a fresh install falls
+// back to when cosign is not on PATH. Every supported platform must have a
+// full lowercase sha256 digest, because a malformed pin would make the
+// bootstrap fail closed (or accept a truncated digest).
+func TestPinnedCosignDigests(t *testing.T) {
+	if pinnedCosignVersion == "" || !strings.HasPrefix(pinnedCosignVersion, "v") {
+		t.Fatalf("pinnedCosignVersion = %q, want a version tag", pinnedCosignVersion)
+	}
+	platforms := []string{
+		"linux/amd64",
+		"linux/arm64",
+		"darwin/amd64",
+		"darwin/arm64",
+		"windows/amd64",
+	}
+	for _, platform := range platforms {
+		digest, ok := pinnedCosignSHA256[platform]
+		if !ok {
+			t.Errorf("pinnedCosignSHA256 is missing %s", platform)
+			continue
+		}
+		if len(digest) != sha256.Size*2 {
+			t.Errorf("digest for %s has length %d, want %d", platform, len(digest), sha256.Size*2)
+		}
+		if _, err := hex.DecodeString(digest); err != nil {
+			t.Errorf("digest for %s is not hex: %v", platform, err)
+		}
+		if digest != strings.ToLower(digest) {
+			t.Errorf("digest for %s must be lowercase hex", platform)
+		}
+	}
+}
+
+func TestDownloadPinnedFile_VerifiesChecksum(t *testing.T) {
+	body := []byte("pinned verifier bytes")
+	sum := sha256.Sum256(body)
+	digest := hex.EncodeToString(sum[:])
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	good := filepath.Join(dir, "cosign")
+	if err := downloadPinnedFile(context.Background(), srv.URL, good, digest); err != nil {
+		t.Fatalf("downloadPinnedFile with matching digest: %v", err)
+	}
+	got, err := os.ReadFile(good)
+	if err != nil {
+		t.Fatalf("read downloaded verifier: %v", err)
+	}
+	if !bytes.Equal(got, body) {
+		t.Errorf("downloaded bytes = %q, want %q", got, body)
+	}
+
+	bad := filepath.Join(dir, "cosign-bad")
+	if err := downloadPinnedFile(context.Background(), srv.URL, bad, strings.Repeat("0", 64)); err == nil {
+		t.Fatal("downloadPinnedFile accepted a mismatched digest")
 	}
 }

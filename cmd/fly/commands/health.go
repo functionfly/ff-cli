@@ -151,14 +151,20 @@ func runHealth(ctx context.Context, args []string, asJSON, watch bool, interval 
 	// unhealthy, not as a passing run.
 	var status string
 	for {
+		prevStatus := status
 		var checkErr error
 		status, checkErr = printHealth(ctx, client, author, name, asJSON, degradedThreshold, unhealthyThreshold)
 		if checkErr != nil {
 			// A cancelled check is the user stopping the watch, not a
-			// failure of the function.
+			// failure of the function. printHealth reports the failed check
+			// as unhealthy, so use the last completed check's status (or
+			// nothing if no check ever completed).
 			if ctx.Err() != nil {
 				fmt.Println()
-				return healthStatusError(status)
+				if prevStatus == "" {
+					return nil
+				}
+				return healthStatusError(prevStatus)
 			}
 			fmt.Printf("error: %v\n", checkErr)
 			status = healthStatusUnhealthy

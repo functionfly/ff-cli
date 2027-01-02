@@ -40,6 +40,17 @@ fetch() {
   curl -fsSL --proto '=https' --tlsv1.2 "$@"
 }
 
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    echo "No sha256sum or shasum found — cannot verify downloads, refusing to install." >&2
+    return 1
+  fi
+}
+
 if [ -n "$VERSION" ]; then
   # Accept both "1.2.3" and "v1.2.3". The tag always carries the v; the
   # archive name never does. Getting this wrong yields a 404 that reads like
@@ -106,14 +117,7 @@ if [ -z "$EXPECTED" ]; then
   exit 1
 fi
 
-if command -v sha256sum >/dev/null 2>&1; then
-  ACTUAL="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
-elif command -v shasum >/dev/null 2>&1; then
-  ACTUAL="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
-else
-  echo "No sha256sum or shasum found — cannot verify the download, refusing to install." >&2
-  exit 1
-fi
+ACTUAL="$(sha256_file "$ARCHIVE")"
 
 if [ "$ACTUAL" != "$EXPECTED" ]; then
   echo "Checksum verification failed: expected $EXPECTED, got $ACTUAL" >&2
@@ -127,10 +131,44 @@ echo "Checksum verified"
 # to THIS repository's release workflow. A forged checksums.txt has no
 # valid signature, so it fails here even though it passed the digest
 # comparison above.
-if ! command -v cosign >/dev/null 2>&1; then
-  echo "cosign not found — cannot verify the release signature, refusing to install." >&2
-  echo "  Install it from https://github.com/sigstore/cosign/releases" >&2
-  exit 1
+#
+# cosign is no longer a user prerequisite. If it is not already on PATH,
+# download the pinned cosign release into WORKDIR and verify it against the
+# SHA-256 recorded here (from the official cosign v2.4.1 checksums). The
+# hardcoded digest keeps the verification chain anchored to this script,
+# and the binary is removed with WORKDIR when the install finishes.
+COSIGN_VERSION="v2.4.1"
+if command -v cosign >/dev/null 2>&1; then
+  COSIGN_BIN="$(command -v cosign)"
+else
+  COSIGN_ASSET="cosign-${OS}-${ARCH}"
+  case "${OS}_${ARCH}" in
+    linux_amd64)   COSIGN_EXPECTED_SHA="8b24b946dd5809c6bd93de08033bcf6bc0ed7d336b7785787c080f574b89249b" ;;
+    linux_arm64)   COSIGN_EXPECTED_SHA="3b2e2e3854d0356c45fe6607047526ccd04742d20bd44afb5be91fa2a6e7cb4a" ;;
+    darwin_amd64)  COSIGN_EXPECTED_SHA="666032ca283da92b6f7953965688fd51200fdc891a86c19e05c98b898ea0af4e" ;;
+    darwin_arm64)  COSIGN_EXPECTED_SHA="13343856b69f70388c4fe0b986a31dde5958e444b41be22d785d3dc5e1a9cc62" ;;
+    windows_amd64) COSIGN_EXPECTED_SHA="8d57f8a42a981d27290c4227271fa9f0f62ca6630eb4a21d316bd6b01405b87c"; COSIGN_ASSET="${COSIGN_ASSET}.exe" ;;
+    *)
+      echo "cosign not found and no pinned cosign build is available for ${OS}/${ARCH} — install it from https://github.com/sigstore/cosign/releases and re-run." >&2
+      exit 1
+      ;;
+  esac
+  COSIGN_BIN="${WORKDIR}/cosign"
+  if [ "$OS" = "windows" ]; then
+    COSIGN_BIN="${WORKDIR}/cosign.exe"
+  fi
+  COSIGN_URL="https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/${COSIGN_ASSET}"
+  echo "cosign not found; downloading pinned cosign ${COSIGN_VERSION}..."
+  if ! fetch "$COSIGN_URL" -o "$COSIGN_BIN"; then
+    echo "Could not download pinned cosign from ${COSIGN_URL} — cannot verify the release signature, refusing to install." >&2
+    exit 1
+  fi
+  COSIGN_ACTUAL="$(sha256_file "$COSIGN_BIN")"
+  if [ "$COSIGN_ACTUAL" != "$COSIGN_EXPECTED_SHA" ]; then
+    echo "Pinned cosign checksum verification failed — refusing to install." >&2
+    exit 1
+  fi
+  chmod +x "$COSIGN_BIN"
 fi
 
 if ! fetch "$SIGNATURE_URL" -o "$SIGNATURE"; then
@@ -149,7 +187,7 @@ fi
 # environment override, because FF_COSIGN_IDENTITY would let anyone widen
 # the accepted identity.
 COSIGN_IDENTITY_REGEXP='^https://github[.]com/functionfly/ff-cli/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$'
-if ! cosign verify-blob \
+if ! "$COSIGN_BIN" verify-blob \
     --certificate "$CERT" \
     --signature "$SIGNATURE" \
     --certificate-identity-regexp "$COSIGN_IDENTITY_REGEXP" \

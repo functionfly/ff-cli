@@ -49,6 +49,7 @@ func runSelfUpdate(cmd *cobra.Command, checkOnly, includePrerelease bool) error 
 	// signature over that file is verified separately (before the
 	// download) by verifyReleaseChecksum.
 	verifier := &releaseVerifier{repo: releaseRepo}
+	defer verifier.Close()
 	updater, err := selfupdate.NewUpdater(selfupdate.Config{
 		Prerelease: includePrerelease,
 		Validator:  verifier,
@@ -108,8 +109,10 @@ func runSelfUpdate(cmd *cobra.Command, checkOnly, includePrerelease bool) error 
 	//      any digest in it, and pin the signing identity to this
 	//      repository's release workflow.
 	//
-	// If cosign is unavailable the update is REFUSED. A release we cannot
-	// authenticate is not a release we may install.
+	// If cosign is not on PATH, the pinned cosign release binary is
+	// downloaded and SHA-256 checked; if that fails or the signature does
+	// not verify, the update is REFUSED. A release we cannot authenticate
+	// is not a release we may install.
 	// Authenticate the release BEFORE anything is downloaded or written.
 	//
 	// This checks the cosign signature over the release's checksums file,
