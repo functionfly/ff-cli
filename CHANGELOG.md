@@ -4,38 +4,36 @@ All notable changes to `ff` (FunctionFly CLI) are documented here. Dates use
 ISO format; categories match the in-process `Changelog` entries shown by
 `ff changelog`.
 
-## Unreleased
+## v1.2.0 — 2027-01-02
 
 ### Security
 
 - **Child processes inherited `FF_TOKEN`.** Compilers, bundlers and package
   managers spawned by the CLI received the full environment, including the
-  session token, so a malicious dependency build script (cargo/npm/pip
-  lifecycle hooks) could read and exfiltrate it. `ApplyProfileToCredentials`
-  no longer copies a profile's token into `FF_TOKEN`, and subprocesses that
-  run project or dependency code now use `internal/childenv`, which strips
-  `FF_TOKEN` from the inherited environment.
+  session token. `ApplyProfileToCredentials` no longer copies a profile's
+  token into `FF_TOKEN`, and subprocesses that run project or dependency code
+  now use `internal/childenv`, which strips `FF_TOKEN` from the inherited
+  environment.
 - **The TLS guard had bypasses.** `NewAPIClientWithToken` silently ignored
   an unsafe base URL, profile and config `api.url` values could be saved as
-  plain `http://`, and several endpoint builders skipped validation.
-  Every API client and request-builder path now goes through the TLS guard,
-  and config/profile writes reject non-loopback `http://` URLs.
-- **`ff self-update` verified the checksum file and then trusted a second
-  download.** The cosign signature is now re-verified over the exact
-  checksums bytes the updater downloads before installing, `Validate` fails
-  closed without loaded signature material, and the `FF_COSIGN_IDENTITY`
+  plain `http://`, and several endpoint builders skipped validation. Every
+  API client and request-builder path now goes through the TLS guard, and
+  config/profile writes reject non-loopback `http://` URLs.
+- **`ff self-update` trusted a second download after verifying the checksum
+  file.** The cosign signature is now re-verified over the exact
+  `checksums.txt` bytes the updater downloads before installing, validation
+  fails closed without signature material, and the `FF_COSIGN_IDENTITY`
   environment override was removed from the updater and both installers so
   the pinned workflow identity cannot be widened.
 - **The dev server was reachable cross-origin.** It now rejects requests
   with a non-loopback `Host`, a mismatched `Origin`, and non-JSON `POST`
-  bodies, so a web page in the developer's browser cannot drive `/execute`,
-  `/replay` or `/kv`.
+  bodies.
 - **Login fell back to a fixed CSRF state.** `generateState` now fails
   closed when randomness is unavailable instead of returning a literal
-  fallback state, and the stale comment claiming PKCE was corrected.
+  fallback state.
 - **`scripts/install.sh` staged downloads in predictable `/tmp` paths.**
-  It now uses a private `mktemp -d` work directory with `umask 077`, HTTPS-
-  only `curl` options, and cleans up on exit.
+  It now uses a private `mktemp -d` work directory with `umask 077`,
+  HTTPS-only `curl` options, and cleans up on exit.
 - **CI workflows used mutable action tags and broad permissions.** Actions
   are pinned to commit SHAs, `govulncheck` and GoReleaser are pinned to
   versions, workflows default to `contents: read`, and the release job
@@ -45,30 +43,22 @@ ISO format; categories match the in-process `Changelog` entries shown by
   not yet notarized, so Gatekeeper will block the cask until notarization is
   configured.
 - **The build was permanently broken in CI.** `go.mod` carried a `replace`
-  directive pointing at the private `github.com/functionfly/functionfly`
-  module by an absolute local path, so no CI runner could resolve it. The
-  one package the CLI imported (`securitymanifest`) is now vendored into
-  `internal/securitymanifest/` with a provenance header, and
-  `scripts/check-securitymanifest-parity.sh` compares the vendored copy
-  against the orchestrator's on every run.
+  directive pointing at a private module by an absolute local path, so no
+  CI runner could resolve it. The package the CLI imported is now vendored
+  into `internal/securitymanifest/` with a provenance header, and
+  `scripts/check-securitymanifest-parity.sh` verifies the vendored copy.
 - **Releases were unsigned and installs were unverified.** The release
   pipeline now produces a cosign keyless signature over `checksums.txt`, the
-  installers fail CLOSED when the checksum file is absent (they used to
-  install silently), and `ff self-update` verifies the signature before it
-  downloads anything. The GoReleaser config previously failed to load (an
-  invalid top-level `extra_files` key) and pointed the signer at unset
-  variables; it now uses the documented `${artifact}`/`${signature}`/
-  `${certificate}` variables and a snapshot release produces
-  `checksums.txt.sig` and `checksums.txt.pem`. Homebrew publishing now uses
-  the supported `homebrew_casks` block (with a quarantine-removal post-install
-  hook for the unsigned binary) instead of the deprecated `brews` formula
-  block, so `goreleaser check` passes cleanly; install with
-  `brew install --cask ff`. The
-  signature check is pinned with `--certificate-identity-regexp`: cosign's
-  `--certificate-identity` is an exact match, so the old `@refs/tags/v*`
-  value could never match a release tag.
+  installers fail CLOSED when the checksum file is absent, and
+  `ff self-update` verifies the signature before it downloads anything. The
+  GoReleaser config uses the documented `${artifact}`/`${signature}`/
+  `${certificate}` variables to produce `checksums.txt.sig` and
+  `checksums.txt.pem`, and Homebrew publishing uses the supported
+  `homebrew_casks` block instead of the deprecated `brews` formula block.
+  The signature check is pinned with `--certificate-identity-regexp` so the
+  accepted identity matches the release workflow tag.
 - **A second, plaintext-only credential store existed** alongside the
-  keyring-backed one, and `ff fci publish` sent UNAUTHENTICATED requests
+  keyring-backed one, and `ff fci publish` sent unauthenticated requests
   when the token was empty. The stores are consolidated into one resolver
   with an explicit precedence (profile → `FF_TOKEN` → keyring → plaintext,
   the last only with `FF_ALLOW_PLAINTEXT_CREDENTIALS=1`), profile tokens live
@@ -78,14 +68,13 @@ ISO format; categories match the in-process `Changelog` entries shown by
   that is not loopback.
 - **`ff unpack` wrote files to disk before verifying the signature.** The
   archive is now read and verified first, and only then materialised.
-- **The bearer token leaked its last four characters** into debug output —
-  for a JWT, the signature. Only a three-character prefix is kept now.
-- **The dev server bound to `0.0.0.0`** while exposing `/execute`,
-  `/secrets` and `/kv` with no authentication. It binds `127.0.0.1` now.
+- **The bearer token leaked part of its value** into debug output. Only a
+  three-character prefix is kept now.
+- **The dev server bound to `0.0.0.0`** while exposing its endpoints with no
+  authentication. It binds `127.0.0.1` now.
 - **The invocation history recorded secrets embedded in a flag's value.**
-  `ff api --body '{"token":"sk_live_..."}'` was written to
-  `~/.ff/history.jsonl` in the clear. The scrubber now finds secrets inside
-  a value, not only arguments that ARE a secret.
+  The scrubber now finds secrets inside a value, not only arguments that
+  are themselves secrets.
 - **`ff secrets get` returned plaintext by default.** It now masks, and
   plaintext requires `--reveal` together with `--format raw|json`.
 
@@ -249,10 +238,11 @@ paths reappear.
 - CI and release test timeouts raised from 120s to 600s. The suite exceeded
   120s wall under `-race`, so both workflows were panicking on timeout.
 - The release workflow runs tests and vet before building.
-- Commented out the `signs:` block in `.goreleaser.yml`. It defaulted to GPG
-  with no key material supplied, which fails the release job before upload.
-  The block is preserved, commented, with the cosign invocation to enable once
-  a signing key exists.
+- The release pipeline signs `checksums.txt` with cosign keyless OIDC and
+  publishes the Homebrew cask via `homebrew_casks` (replacing the deprecated
+  `brews` formula).
+- Linux CI runs tests with `-race`; Windows runs with `CGO_ENABLED=0` (the
+  release binaries are also built with `CGO_ENABLED=0`).
 - `scripts/install.sh`: create `INSTALL_DIR` when missing (it is
   user-overridable), install atomically via a staging file, tolerate `INSTALL_DIR`
   being writable without `sudo`, handle `ff.exe` on Windows, and accept a

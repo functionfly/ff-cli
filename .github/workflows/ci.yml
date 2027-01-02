@@ -3,14 +3,8 @@ name: CI
 on:
   push:
     branches: ["main"]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
   pull_request:
     branches: ["main"]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -33,6 +27,11 @@ permissions:
 # This repository is public, so fork pull requests must never reach the
 # self-hosted runners: `if` on every job skips them. Same-repository pull
 # requests (branches in this repository) still run.
+#
+# This workflow runs on every push to main and every pull request: there is
+# no paths-ignore filter. Branch protection requires these checks, so a
+# docs-only PR that skipped CI would stay blocked waiting for checks that
+# never report.
 #
 # setup-go's actions/cache layer is disabled (cache: false): the self-hosted
 # runners are persistent machines whose Go module and build caches already
