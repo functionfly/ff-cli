@@ -166,6 +166,15 @@ jobs:
           toolchain: stable
           targets: wasm32-wasip1,wasm32-unknown-unknown
 
+      # The TypeScript integration tests bundle with esbuild and resolve one
+      # npm dependency from the registry. The runner image provides node/npm;
+      # esbuild is pinned here so a fresh runner does not silently skip them.
+      - name: Install esbuild
+        run: |
+          if ! command -v esbuild >/dev/null 2>&1; then
+            npm install -g esbuild@0.25.10
+          fi
+
       - name: Run integration tests
         run: go test -v -race -timeout 600s -tags integration ./...
 
