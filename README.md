@@ -15,13 +15,13 @@ curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/ins
 **Homebrew**
 
 ```bash
-brew tap functionfly/homebrew-tap
-brew install --cask ff
+brew tap functionfly/tap
+brew install --cask functionfly/tap/ff
 ```
 
 > **macOS note:** released macOS binaries are not yet Apple-notarized or
 > code-signed. The Homebrew cask no longer strips the quarantine attribute,
-> so Gatekeeper will block `brew install --cask ff` until notarization is
+> so Gatekeeper will block the cask until notarization secrets are
 > configured. Use the install script above (or build from source) for now.
 
 **Windows (PowerShell)**
@@ -302,7 +302,7 @@ Releases are cut from `main` after the pull request's required checks pass:
    - GitHub Release with generated notes
 
 4. Verify the release: the assets above exist, `cosign verify-blob` accepts
-   `checksums.txt`, `brew tap functionfly/homebrew-tap && brew install --cask ff`
+   `checksums.txt`, `brew tap functionfly/tap && brew install --cask functionfly/tap/ff`
    resolves the new version, and `scripts/install.sh` plus `ff self-update`
    work end to end.
 
