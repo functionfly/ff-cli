@@ -64,11 +64,11 @@ nfpms:
 # This config used to run a post-install hook that stripped the
 # com.apple.quarantine attribute so Gatekeeper would accept the unsigned
 # binary; that silently disabled a macOS security control, so the hook has
-# been removed. Until notarization secrets are set, `brew install --cask ff`
+# been removed. Until notarization secrets are set, the cask install
 # will be blocked by Gatekeeper — use scripts/install.sh (or build from
 # source) for now.
-# Users install with `brew install --cask ff` after tapping
-# functionfly/homebrew-tap (see README).
+# Users install with `brew tap functionfly/tap` then
+# `brew install --cask functionfly/tap/ff` (see README).
 homebrew_casks:
   - name: ff
     binaries:

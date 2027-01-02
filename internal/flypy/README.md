@@ -91,7 +91,7 @@ import (
     "context"
     "fmt"
     
-    "github.com/functionfly/functionfly/internal/flypy"
+    "github.com/functionfly/ff-cli/internal/flypy"
 )
 
 func main() {
