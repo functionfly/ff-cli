@@ -5,9 +5,11 @@ on:
     tags:
       - "v*.*.*"
 
+# Default to read-only; the release job requests only the permissions it
+# needs (contents: write to publish the release, id-token: write for cosign
+# keyless signing).
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -17,11 +19,11 @@ jobs:
     name: Pre-release Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
           cache: true
@@ -41,17 +43,16 @@ jobs:
     # sign step cannot obtain an identity and the release fails.
     permissions:
       contents: write
-      packages: write
       # Required for keyless (OIDC) signing. The identity that is minted is
       # bound to THIS workflow in THIS repository, which is what the
       # installer and `ff self-update` pin when they verify.
       id-token: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
           cache: true
@@ -61,14 +62,14 @@ jobs:
       # release tag so the release job cannot be altered by a moving
       # upstream ref.
       - name: Install cosign
-        uses: sigstore/cosign-installer@v3.7.0
+        uses: sigstore/cosign-installer@dc72c7d5c4d10cd6bcb8cf6e3fd625a9e5e537da # v3.7.0
         with:
           cosign-release: 'v2.4.1'
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
-          version: '~> v2'
+          version: 'v2.20.7'
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -48,9 +48,10 @@ func runSelfUpdate(cmd *cobra.Command, checkOnly, includePrerelease bool) error 
 	// archive against the release's checksums file, and the cosign
 	// signature over that file is verified separately (before the
 	// download) by verifyReleaseChecksum.
+	verifier := &releaseVerifier{repo: releaseRepo}
 	updater, err := selfupdate.NewUpdater(selfupdate.Config{
 		Prerelease: includePrerelease,
-		Validator:  &releaseVerifier{repo: releaseRepo},
+		Validator:  verifier,
 	})
 	if err != nil {
 		return fmt.Errorf("error creating self-update client: %w", err)
@@ -115,8 +116,11 @@ func runSelfUpdate(cmd *cobra.Command, checkOnly, includePrerelease bool) error 
 	// pinned to this repository's release workflow. It runs first because
 	// it is the link that cannot be forged by anyone who merely can write
 	// a release asset.
-	verifier := &releaseVerifier{repo: releaseRepo, version: latest.Version()}
-	if err := verifyReleaseChecksum(ctx, verifier, latest); err != nil {
+	// The SAME verifier instance is used by the updater's Validate step, so
+	// the signature and certificate loaded here are checked again against
+	// the checksums bytes the updater downloads itself.
+	verifier.version = latest.Version()
+	if err := verifyReleaseChecksum(ctx, verifier); err != nil {
 		return fmt.Errorf("release verification failed, refusing to update: %w", err)
 	}
 

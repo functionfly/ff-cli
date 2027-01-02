@@ -1,12 +1,14 @@
 package bundler
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/manifest"
 )
 
@@ -30,7 +32,7 @@ func LinkPythonWasm(stubWasmPath, runtimeWasmPath, outputPath string) ([]byte, e
 	// --allow-undefined allows unresolved symbols (we'll provide them at runtime)
 	// --import-memory tells the linker we'll import memory
 	// --export-all exports all symbols from the stub
-	cmd := exec.Command("wasm-ld",
+	cmd := exec.CommandContext(context.Background(), "wasm-ld",
 		// Input files
 		stubWasmPath,
 		runtimeWasmPath,
@@ -51,6 +53,7 @@ func LinkPythonWasm(stubWasmPath, runtimeWasmPath, outputPath string) ([]byte, e
 		"--stack-first",
 		"-z", "stack-size=524288", // 512KB stack
 	)
+	cmd.Env = childenv.Env()
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -68,7 +71,8 @@ func LinkPythonWasm(stubWasmPath, runtimeWasmPath, outputPath string) ([]byte, e
 
 // isWasmLdAvailable checks if wasm-ld is available in the system
 func isWasmLdAvailable() bool {
-	cmd := exec.Command("wasm-ld", "--version")
+	cmd := exec.CommandContext(context.Background(), "wasm-ld", "--version")
+	cmd.Env = childenv.Env()
 	err := cmd.Run()
 	return err == nil
 }
@@ -291,7 +295,8 @@ func CreateLinkerStub() ([]byte, error) {
 	}
 
 	// Compile WAT to WASM
-	cmd := exec.Command("wat2wasm", watFile, "-o", wasmFile)
+	cmd := exec.CommandContext(context.Background(), "wat2wasm", watFile, "-o", wasmFile)
+	cmd.Env = childenv.Env()
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("wat2wasm failed: %v\nOutput: %s", err, string(output))

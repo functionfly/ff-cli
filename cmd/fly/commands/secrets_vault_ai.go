@@ -271,6 +271,8 @@ func newVaultAIDeleteCmd() *cobra.Command {
 func confirm(msg string) bool {
 	fmt.Printf("%s [y/N] ", msg)
 	var response string
-	fmt.Scanln(&response)
+	if _, err := fmt.Scanln(&response); err != nil {
+		return false
+	}
 	return response == "y" || response == "Y"
 }

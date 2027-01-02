@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/manifest"
 )
 
@@ -165,7 +166,8 @@ func compileTypeScriptToJS(entryFile string, config *TypeScriptWASMConfig) ([]by
 
 	// Set working directory
 	workDir := filepath.Dir(entryFile)
-	cmd := exec.Command("esbuild", args...)
+	cmd := exec.CommandContext(context.Background(), "esbuild", args...)
+	cmd.Env = childenv.Env()
 	cmd.Dir = workDir
 
 	// Execute compilation
@@ -243,7 +245,8 @@ func compileWithJavy(jsSource string, manifest *manifest.Manifest) ([]byte, erro
 		"--dynamic",
 	}
 
-	cmd := exec.Command("javy", args...)
+	cmd := exec.CommandContext(context.Background(), "javy", args...)
+	cmd.Env = childenv.Env()
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, NewCompilationErrorWithOutput("javy", jsFile, string(output), err)
@@ -885,7 +888,8 @@ func resolveAndInstallDeps(ctx context.Context, workDir string, deps map[string]
 	if err := os.WriteFile(filepath.Join(workDir, "package.json"), pkgBytes, 0600); err != nil {
 		return nil, NewBundlerErrorWithCause("npm install", "failed to write package.json", err)
 	}
-	cmd := exec.Command("npm", "install", "--production", "--no-audit", "--no-fund")
+	cmd := exec.CommandContext(ctx, "npm", "install", "--production", "--no-audit", "--no-fund")
+	cmd.Env = childenv.Env()
 	cmd.Dir = workDir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, NewBundlerErrorWithCause("npm install", fmt.Sprintf("npm install failed: %s", string(out)), err)

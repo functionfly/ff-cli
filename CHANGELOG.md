@@ -8,6 +8,42 @@ ISO format; categories match the in-process `Changelog` entries shown by
 
 ### Security
 
+- **Child processes inherited `FF_TOKEN`.** Compilers, bundlers and package
+  managers spawned by the CLI received the full environment, including the
+  session token, so a malicious dependency build script (cargo/npm/pip
+  lifecycle hooks) could read and exfiltrate it. `ApplyProfileToCredentials`
+  no longer copies a profile's token into `FF_TOKEN`, and subprocesses that
+  run project or dependency code now use `internal/childenv`, which strips
+  `FF_TOKEN` from the inherited environment.
+- **The TLS guard had bypasses.** `NewAPIClientWithToken` silently ignored
+  an unsafe base URL, profile and config `api.url` values could be saved as
+  plain `http://`, and several endpoint builders skipped validation.
+  Every API client and request-builder path now goes through the TLS guard,
+  and config/profile writes reject non-loopback `http://` URLs.
+- **`ff self-update` verified the checksum file and then trusted a second
+  download.** The cosign signature is now re-verified over the exact
+  checksums bytes the updater downloads before installing, `Validate` fails
+  closed without loaded signature material, and the `FF_COSIGN_IDENTITY`
+  environment override was removed from the updater and both installers so
+  the pinned workflow identity cannot be widened.
+- **The dev server was reachable cross-origin.** It now rejects requests
+  with a non-loopback `Host`, a mismatched `Origin`, and non-JSON `POST`
+  bodies, so a web page in the developer's browser cannot drive `/execute`,
+  `/replay` or `/kv`.
+- **Login fell back to a fixed CSRF state.** `generateState` now fails
+  closed when randomness is unavailable instead of returning a literal
+  fallback state, and the stale comment claiming PKCE was corrected.
+- **`scripts/install.sh` staged downloads in predictable `/tmp` paths.**
+  It now uses a private `mktemp -d` work directory with `umask 077`, HTTPS-
+  only `curl` options, and cleans up on exit.
+- **CI workflows used mutable action tags and broad permissions.** Actions
+  are pinned to commit SHAs, `govulncheck` and GoReleaser are pinned to
+  versions, workflows default to `contents: read`, and the release job
+  requests only `contents: write` and `id-token: write`.
+- **The Homebrew cask stripped the macOS quarantine attribute.** The
+  post-install hook has been removed; macOS releases remain unsigned and are
+  not yet notarized, so Gatekeeper will block the cask until notarization is
+  configured.
 - **The build was permanently broken in CI.** `go.mod` carried a `replace`
   directive pointing at the private `github.com/functionfly/functionfly`
   module by an absolute local path, so no CI runner could resolve it. The

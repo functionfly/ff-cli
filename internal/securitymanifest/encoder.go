@@ -6,10 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/fxamacker/cbor/v2"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/fxamacker/cbor/v2"
 
 	"gopkg.in/yaml.v3"
 )

@@ -196,6 +196,13 @@ func SetProfile(name string, entry ProfileEntry) error {
 			entry.Username = existing.Username
 		}
 	}
+	if entry.APIURL != "" {
+		safe, err := sanitizeAPIBaseURL(entry.APIURL)
+		if err != nil {
+			return err
+		}
+		entry.APIURL = safe
+	}
 	// Persist the token in the OS keychain, never in the YAML file.
 	if entry.Token != "" {
 		if err := setProfileToken(name, entry.Token); err != nil {
@@ -348,14 +355,15 @@ func CurrentProfileName() string {
 	return pf.Current
 }
 
-// ApplyProfileToCredentials pushes a profile's API URL + token into the
-// process environment so the existing APIClient constructors pick them up.
-// Honours --profile, env FF_PROFILE, then profiles.yaml's "current" pointer.
+// ApplyProfileToCredentials pushes a profile's API URL into the process
+// environment so the existing URL resolvers pick it up. Honours --profile,
+// env FF_PROFILE, then profiles.yaml's "current" pointer.
 //
-// Unlike the early "only-if-unset" behaviour, when a profile is *explicitly*
-// selected (via --profile or FF_PROFILE) its values always win — the user
-// asked for that profile. The profiles.yaml "current" pointer is treated
-// as a default and will not overwrite an FF_TOKEN already exported.
+// The token is deliberately NOT copied into FF_TOKEN. LoadCredentials reads
+// the active profile's token from the OS keychain directly (profiles outrank
+// FF_TOKEN), and putting it in the environment would hand it to every child
+// process the CLI spawns — compilers, bundlers and package managers that
+// run dependency build scripts.
 func ApplyProfileToCredentials() {
 	explicit := CLIProfileName != "" || strings.TrimSpace(os.Getenv("FF_PROFILE")) != ""
 	name := activeProfileName()
@@ -366,15 +374,16 @@ func ApplyProfileToCredentials() {
 	if err != nil || entry == nil {
 		return
 	}
-	if entry.APIURL != "" {
-		if explicit || os.Getenv("FF_API_URL") == "" {
-			_ = os.Setenv("FF_API_URL", entry.APIURL)
-		}
+	if entry.APIURL == "" {
+		return
 	}
-	if entry.Token != "" {
-		if explicit || os.Getenv("FF_TOKEN") == "" {
-			_ = os.Setenv("FF_TOKEN", entry.Token)
-		}
+	safe, err := sanitizeAPIBaseURL(entry.APIURL)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "⚠️  Ignoring unsafe API URL in profile %q: %v\n", name, err)
+		return
+	}
+	if explicit || os.Getenv("FF_API_URL") == "" {
+		_ = os.Setenv("FF_API_URL", safe)
 	}
 }
 
@@ -418,10 +427,6 @@ func LoadCredentialsWithProfile() (*Credentials, error) {
 		return LoadCredentials()
 	}
 	username := entry.Username
-	namespace := entry.Namespace
-	if namespace == "" {
-		namespace = "fx://" + username + "/*"
-	}
 	return &Credentials{
 		Version: "1.0.0",
 		User: UserInfo{

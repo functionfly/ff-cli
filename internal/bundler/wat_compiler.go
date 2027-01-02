@@ -1,10 +1,13 @@
 package bundler
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 // compileWATToWasm compiles WebAssembly Text format to WebAssembly binary using wat2wasm
@@ -43,7 +46,8 @@ func compileWATToWasmWithOptions(watContent string, relocatable bool) ([]byte, e
 	}
 
 	// Compile WAT to WASM using wat2wasm
-	cmd := exec.Command("wat2wasm", args...)
+	cmd := exec.CommandContext(context.Background(), "wat2wasm", args...)
+	cmd.Env = childenv.Env()
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("wat2wasm compilation failed: %v\nOutput: %s", err, string(output))

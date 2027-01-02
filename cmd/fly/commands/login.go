@@ -47,7 +47,7 @@ func (as *authServer) SetState(state string) { as.expectedCSRF = state }
 // the user completes the OAuth dance; no separate token-exchange round-trip
 // is needed. State is validated against the value set by SetState.
 func newAuthServer() (*authServer, error) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, fmt.Errorf("could not start callback server: %w", err)
 	}
@@ -171,7 +171,7 @@ func (as *authServer) Port() int {
 func (as *authServer) WaitForCallback(ctx context.Context) (string, error) {
 	select {
 	case code := <-as.tokenCh:
-		_ = as.Close()
+		as.shutdown()
 		return code, nil
 	case err := <-as.errCh:
 		_ = as.Close()
@@ -186,17 +186,27 @@ func (as *authServer) Close() error {
 	return as.server.Close()
 }
 
+// shutdown stops the callback server gracefully so the in-flight success
+// response is flushed to the browser before the connection is closed.
+func (as *authServer) shutdown() {
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := as.server.Shutdown(shutdownCtx); err != nil {
+		_ = as.Close()
+	}
+}
+
 // generateState creates a cryptographically random state string for CSRF
 // protection on the local OAuth callback. The value is embedded in the
 // redirect_uri and verified when the browser returns, so an attacker who
 // tricks the user into opening a malicious callback URL can't substitute
 // their own token.
-func generateState() string {
+func generateState() (string, error) {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return "fallback-state"
+		return "", fmt.Errorf("could not generate OAuth state: %w", err)
 	}
-	return base64.RawURLEncoding.EncodeToString(b)
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 // authChoice values drive the login form's main Select.
@@ -235,7 +245,8 @@ func NewLoginCmd() *cobra.Command {
 // runLogin implements the Resend-style clack login flow.
 //
 // Interactive mode shows a huh form with a Note card and a Select offering:
-//   - "Open functionfly.com/login in browser" (default, OAuth + PKCE)
+//   - "Open functionfly.com/login in browser" (default, browser OAuth; the
+//     auth site redirects to the local callback with the token and CSRF state)
 //   - "Enter an access token manually"
 //
 // Non-interactive mode bypasses the form: if FF_TOKEN / --token is set it is
@@ -410,7 +421,10 @@ func completeManualToken(provider, token string) error {
 	if !allowTokenValidation() {
 		return fmt.Errorf("too many failed token validations; wait a minute and try again")
 	}
-	client := NewAPIClientWithToken(token)
+	client, err := NewAPIClientWithToken(token)
+	if err != nil {
+		return err
+	}
 	var user struct {
 		ID        string `json:"id"`
 		Username  string `json:"username"`
@@ -454,7 +468,10 @@ func completeManualToken(provider, token string) error {
 // in the query string. We don't run a separate code-for-token exchange — the
 // auth site hands the token to us directly.
 func runBrowserOAuth(provider string, noBrowser bool) error {
-	baseURL := resolveBaseURL()
+	baseURL, err := resolveBaseURL()
+	if err != nil {
+		return err
+	}
 
 	authSrv, err := newAuthServer()
 	if err != nil {
@@ -462,7 +479,10 @@ func runBrowserOAuth(provider string, noBrowser bool) error {
 	}
 	defer authSrv.Close()
 
-	state := generateState()
+	state, err := generateState()
+	if err != nil {
+		return err
+	}
 	authSrv.SetState(state)
 	// Embed the state in the redirect_uri's query string so the auth site
 	// preserves it on the way back; the callback handler validates it via
@@ -508,7 +528,10 @@ func runBrowserOAuth(provider string, noBrowser bool) error {
 		AvatarURL string `json:"avatar_url"`
 		ExpiresAt string `json:"expires_at"`
 	}
-	client := NewAPIClientWithToken(token)
+	client, err := NewAPIClientWithToken(token)
+	if err != nil {
+		return err
+	}
 	if err := client.Get("/v1/users/me", &userResp); err != nil {
 		fmt.Printf("⚠️  Could not fetch user info: %v\n", err)
 	}
@@ -595,7 +618,7 @@ func getOAuthURLFromAPI(baseURL, provider, redirectURI string) (string, error) {
 			time.Sleep(delay)
 		}
 
-		req, err := http.NewRequest(http.MethodGet, endpoint, nil)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, endpoint, nil)
 		if err != nil {
 			return "", err
 		}

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 func NewPublishCmd() *cobra.Command {
@@ -66,9 +69,10 @@ func runPublish(access string, force, build, dryRun, asJSON, skipTypeCheck bool,
 		return err
 	}
 	isPublic := manifest.Public
-	if access == "public" {
+	switch access {
+	case "public":
 		isPublic = true
-	} else if access == "private" {
+	case "private":
 		isPublic = false
 	}
 	if build {
@@ -121,7 +125,10 @@ func runPublish(access string, force, build, dryRun, asJSON, skipTypeCheck bool,
 	var result PublishResult
 	err = WithFileProgress("Uploading to registry", int64(len(bundle)), func(updater FileProgressUpdater) error {
 		updater(int64(len(bundle)), int64(len(bundle)))
-		client := NewAPIClientWithToken(creds.Token)
+		client, err := NewAPIClientWithToken(creds.Token)
+		if err != nil {
+			return err
+		}
 		rawManifest, err := readRawManifestForPublish()
 		if err != nil {
 			return fmt.Errorf("could not read manifest: %w", err)
@@ -173,7 +180,8 @@ func runBuildStep(manifest *Manifest) error {
 		if _, err := os.Stat(funcFile); err != nil {
 			funcFile = "handler.py"
 		}
-		cmd := exec.Command("flypy", "build", funcFile, "--quiet")
+		cmd := exec.CommandContext(context.Background(), "flypy", "build", funcFile, "--quiet")
+		cmd.Env = childenv.Env()
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {

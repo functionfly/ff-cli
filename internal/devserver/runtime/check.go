@@ -5,14 +5,14 @@ import (
 	"os/exec"
 )
 
-type RuntimeCheck struct {
+type Check struct {
 	Name    string
 	Found   bool
 	Install string
 }
 
-func CheckAll() []RuntimeCheck {
-	return []RuntimeCheck{
+func CheckAll() []Check {
+	return []Check{
 		CheckPython(),
 		CheckNode(),
 		CheckBun(),
@@ -21,57 +21,57 @@ func CheckAll() []RuntimeCheck {
 	}
 }
 
-func CheckPython() RuntimeCheck {
+func CheckPython() Check {
 	_, err := exec.LookPath("python3.12")
 	if err != nil {
 		_, err = exec.LookPath("python3")
 	}
-	return RuntimeCheck{
+	return Check{
 		Name:    "python3.12",
 		Found:   err == nil,
 		Install: "brew install python@3.12 or apt install python3.12",
 	}
 }
 
-func CheckNode() RuntimeCheck {
+func CheckNode() Check {
 	_, err := exec.LookPath("node")
-	return RuntimeCheck{
+	return Check{
 		Name:    "node",
 		Found:   err == nil,
 		Install: "nvm install 22 or brew install node@22",
 	}
 }
 
-func CheckBun() RuntimeCheck {
+func CheckBun() Check {
 	_, err := exec.LookPath("bun")
-	return RuntimeCheck{
+	return Check{
 		Name:    "bun",
 		Found:   err == nil,
 		Install: "curl -fsSL https://bun.sh/install | bash",
 	}
 }
 
-func CheckDeno() RuntimeCheck {
+func CheckDeno() Check {
 	_, err := exec.LookPath("deno")
-	return RuntimeCheck{
+	return Check{
 		Name:    "deno",
 		Found:   err == nil,
 		Install: "curl -fsSL https://deno.land/install.sh | sh",
 	}
 }
 
-func CheckTsx() RuntimeCheck {
+func CheckTsx() Check {
 	_, err := exec.LookPath("tsx")
-	return RuntimeCheck{
+	return Check{
 		Name:    "tsx",
 		Found:   err == nil,
 		Install: "npm install -g tsx",
 	}
 }
 
-func CheckESBuild() RuntimeCheck {
+func CheckESBuild() Check {
 	_, err := exec.LookPath("esbuild")
-	return RuntimeCheck{
+	return Check{
 		Name:    "esbuild",
 		Found:   err == nil,
 		Install: "npm install -g esbuild",

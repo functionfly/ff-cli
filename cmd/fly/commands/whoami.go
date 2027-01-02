@@ -34,8 +34,10 @@ func runWhoami(asJSON, verify bool) error {
 	verified := false
 	var verifyErr string
 	if verify {
-		client := NewAPIClientWithToken(creds.Token)
-		if err := client.Get("/v1/users/me", &struct{}{}); err != nil {
+		client, err := NewAPIClientWithToken(creds.Token)
+		if err != nil {
+			verifyErr = err.Error()
+		} else if err := client.Get("/v1/users/me", &struct{}{}); err != nil {
 			verifyErr = err.Error()
 		} else {
 			verified = true

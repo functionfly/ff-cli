@@ -15,7 +15,7 @@ func writeFile(path, content string) error {
 
 func TestBundlerErrorWithAndWithoutCause(t *testing.T) {
 	sentinel := errors.New("exit 1")
-	e := &BundlerError{Code: "esbuild_failed", Message: "bundle failed", Cause: sentinel, Fix: "fix syntax"}
+	e := &Error{Code: "esbuild_failed", Message: "bundle failed", Cause: sentinel, Fix: "fix syntax"}
 	if got := e.Error(); got != "esbuild_failed: bundle failed: exit 1" {
 		t.Errorf("Error() = %q", got)
 	}
@@ -23,7 +23,7 @@ func TestBundlerErrorWithAndWithoutCause(t *testing.T) {
 		t.Error("Unwrap must expose Cause")
 	}
 
-	bare := &BundlerError{Code: "c", Message: "m"}
+	bare := &Error{Code: "c", Message: "m"}
 	if got := bare.Error(); got != "c: m" {
 		t.Errorf("Error() without cause = %q", got)
 	}
@@ -63,9 +63,9 @@ func TestAllBundlersRejectDynamicEvaluation(t *testing.T) {
 				t.Errorf("%s should reject %s", bName, tc.name)
 				continue
 			}
-			var be *BundlerError
+			var be *Error
 			if !errors.As(err, &be) {
-				t.Errorf("%s/%s: want BundlerError, got %T", bName, tc.name, err)
+				t.Errorf("%s/%s: want Error, got %T", bName, tc.name, err)
 			}
 		}
 		// Clean code passes everywhere.
@@ -78,7 +78,7 @@ func TestAllBundlersRejectDynamicEvaluation(t *testing.T) {
 func TestNewESBuildBundlerCodedErrorWhenMissing(t *testing.T) {
 	b, err := NewESBuildBundler()
 	if err != nil {
-		var be *BundlerError
+		var be *Error
 		if !errors.As(err, &be) || be.Code != "esbuild_not_found" {
 			t.Fatalf("want esbuild_not_found, got %v", err)
 		}
@@ -113,7 +113,7 @@ func TestESBuildOfflineModeRejectedBeforeExec(t *testing.T) {
 	}
 	t.Setenv("FF_OFFLINE_MODE", "1")
 	_, err = b.Build(context.Background(), t.TempDir(), "nope.js")
-	var be *BundlerError
+	var be *Error
 	if !errors.As(err, &be) || be.Code != "offline_mode" {
 		t.Fatalf("offline mode must short-circuit with coded error, got %v", err)
 	}
@@ -132,7 +132,7 @@ func TestESBuildSyntaxErrorIsCoded(t *testing.T) {
 	if err == nil {
 		t.Fatal("syntax error should fail the build")
 	}
-	var be *BundlerError
+	var be *Error
 	if !errors.As(err, &be) || be.Code != "esbuild_failed" {
 		t.Fatalf("want esbuild_failed, got %v", err)
 	}

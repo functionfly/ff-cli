@@ -77,13 +77,11 @@ func (e *Node22Executor) Execute(req *Request) (*Response, error) {
 		"PATH=/usr/bin:/bin",
 	}
 
-	secretNames := make([]string, 0, len(req.Secrets))
 	for name, value := range req.Secrets {
 		if name == "" || !isValidEnvVarName(name) {
 			continue
 		}
 		cmd.Env = append(cmd.Env, name+"="+value)
-		secretNames = append(secretNames, name)
 	}
 
 	cmd.Dir = e.workingDir
@@ -113,8 +111,8 @@ func (e *Node22Executor) Execute(req *Request) (*Response, error) {
 	}
 
 	if _, err := stdin.Write(inputData); err != nil {
-		cmd.Process.Kill()
-		cmd.Wait()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 		return nil, fmt.Errorf("write stdin: %w", err)
 	}
 	stdin.Close()

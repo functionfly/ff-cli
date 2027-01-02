@@ -79,7 +79,7 @@ func (p *PackageSecurity) ToSecurityInfo() *SecurityInfo {
 		Certificate:     p.Binary.Header.CertificateID,
 		SignatureValid:  p.IsSigned(),
 		SecurityLevel:   string(p.Binary.Header.RiskLevel),
-		TrustScore:      int(p.Binary.Header.RiskLevelToTrustScore()),
+		TrustScore:      p.Binary.Header.RiskLevelToTrustScore(),
 		NetworkAccess:   p.Binary.Header.NetworkOutbound,
 		SecretsAccess:   p.Binary.Header.SecretsAccess,
 		SandboxType:     p.Binary.Header.SandboxType,

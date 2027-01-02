@@ -48,13 +48,21 @@ func runRepoInit() error {
 		return fmt.Errorf("repository already initialized")
 	}
 
-	os.MkdirAll(filepath.Join(ffrDir, "refs", "heads"), 0750)
-	os.MkdirAll(filepath.Join(ffrDir, "refs", "tags"), 0750)
-	os.MkdirAll(filepath.Join(ffrDir, "objects"), 0750)
-	os.MkdirAll(filepath.Join(ffrDir, "logs"), 0750)
+	for _, dir := range []string{
+		filepath.Join(ffrDir, "refs", "heads"),
+		filepath.Join(ffrDir, "refs", "tags"),
+		filepath.Join(ffrDir, "objects"),
+		filepath.Join(ffrDir, "logs"),
+	} {
+		if err := os.MkdirAll(dir, 0750); err != nil {
+			return fmt.Errorf("create %s: %w", dir, err)
+		}
+	}
 
 	// Create initial commit marker
-	os.WriteFile(filepath.Join(ffrDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0644)
+	if err := os.WriteFile(filepath.Join(ffrDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0644); err != nil {
+		return fmt.Errorf("write HEAD: %w", err)
+	}
 
 	fmt.Println(tui.Neon(tui.GlyphOK + " Initialized FFR repository"))
 	fmt.Printf("  Directory: %s/\n", ffrDir)

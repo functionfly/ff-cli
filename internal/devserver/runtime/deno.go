@@ -99,8 +99,8 @@ func (e *DenoExecutor) Execute(req *Request) (*Response, error) {
 	}
 
 	if _, err := stdin.Write(inputData); err != nil {
-		cmd.Process.Kill()
-		cmd.Wait()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 		return nil, fmt.Errorf("write stdin: %w", err)
 	}
 	stdin.Close()

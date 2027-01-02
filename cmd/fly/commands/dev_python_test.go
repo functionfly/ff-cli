@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,7 +27,7 @@ func TestPythonExecutor_NonPythonHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	ex := newPythonExecutor(mf, filepath.Join(tmp, "index.js"))
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 	_, err := ex.Execute(req, nil)
 	if err == nil {
 		t.Fatal("expected error for non-Python handler")
@@ -44,7 +45,7 @@ func TestPythonExecutor_NoPythonOnPath(t *testing.T) {
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11"}
 	ex := newPythonExecutor(mf, "main.py")
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 	_, err := ex.Execute(req, nil)
 	if err == nil {
 		t.Fatal("expected error when no Python is on PATH")
@@ -76,7 +77,7 @@ func TestPythonExecutor_RunsHandler(t *testing.T) {
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 15000}
 	ex := newPythonExecutor(mf, "main.py")
 
-	req := httptest.NewRequest("GET", "/?name=Alice", nil)
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/?name=Alice", nil)
 	r := req.WithContext(req.Context())
 	// httptest.NewRequest already returns *http.Request.
 	r.Method = "GET"
@@ -113,7 +114,7 @@ func TestPythonExecutor_HandlerErrorReturns500(t *testing.T) {
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 15000}
 	ex := newPythonExecutor(mf, "main.py")
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 	result, err := ex.Execute(req, nil)
 	if err != nil {
 		t.Fatalf("unexpected exec error (handler should be isolated): %v", err)
@@ -144,7 +145,7 @@ async def fetch(request, env, ctx):
 
 	mf := &Manifest{Name: "test", Version: "1.0.0", Runtime: "python3.11", TimeoutMS: 200}
 	ex := newPythonExecutor(mf, "main.py")
-	req := httptest.NewRequest("GET", "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), "GET", "/", nil)
 	_, err := ex.Execute(req, nil)
 	if err == nil {
 		t.Fatal("expected timeout error")

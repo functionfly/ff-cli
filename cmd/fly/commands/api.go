@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 
@@ -22,50 +21,33 @@ type APIClient struct {
 	client  *http.Client
 }
 
-// NewAPIClient creates a new API client using FF_TOKEN env or stored credentials.
+// NewAPIClient creates a new API client using the resolved credentials
+// (active profile, FF_TOKEN, keyring, or gated plaintext store).
 func NewAPIClient() (*APIClient, error) {
-	token := os.Getenv("FF_TOKEN")
-	if token == "" {
-		creds, err := LoadCredentials()
-		if err != nil {
-			return nil, err
-		}
-		token = creds.Token
-	}
-	baseURL := "https://api.functionfly.com"
-	if u := os.Getenv("FF_API_URL"); u != "" {
-		baseURL = u
-	} else if cfg, _ := LoadConfig(); cfg != nil && cfg.API.URL != "" {
-		baseURL = cfg.API.URL
-	}
-	c := &APIClient{
-		BaseURL: baseURL,
-		Token:   token,
-		client: &http.Client{
-			Timeout: 30 * time.Second,
-			Transport: &http.Transport{
-				MaxIdleConns:        100,
-				MaxIdleConnsPerHost: 20,
-				IdleConnTimeout:     90 * time.Second,
-				TLSHandshakeTimeout: 10 * time.Second,
-			},
-		},
-	}
-	if err := c.sanitizeBaseURL(); err != nil {
+	baseURL, err := resolveBaseURL()
+	if err != nil {
 		return nil, err
 	}
-	return c, nil
+	creds, err := LoadCredentials()
+	if err != nil {
+		return nil, err
+	}
+	return newAPIClient(baseURL, creds.Token), nil
 }
 
 // NewAPIClientWithToken creates a new API client with an explicit token.
-func NewAPIClientWithToken(token string) *APIClient {
-	baseURL := "https://api.functionfly.com"
-	if u := os.Getenv("FF_API_URL"); u != "" {
-		baseURL = u
-	} else if cfg, _ := LoadConfig(); cfg != nil && cfg.API.URL != "" {
-		baseURL = cfg.API.URL
+// The API base URL goes through the same TLS guard as every other client:
+// a non-loopback plain-HTTP URL is an error, never a silent downgrade.
+func NewAPIClientWithToken(token string) (*APIClient, error) {
+	baseURL, err := resolveBaseURL()
+	if err != nil {
+		return nil, err
 	}
-	c := &APIClient{
+	return newAPIClient(baseURL, token), nil
+}
+
+func newAPIClient(baseURL, token string) *APIClient {
+	return &APIClient{
 		BaseURL: baseURL,
 		Token:   token,
 		client: &http.Client{
@@ -78,20 +60,6 @@ func NewAPIClientWithToken(token string) *APIClient {
 			},
 		},
 	}
-	_ = c.sanitizeBaseURL()
-	return c
-}
-
-func (c *APIClient) sanitizeBaseURL() error {
-	// The bearer token rides on every request, so a plain-HTTP base URL for
-	// a non-loopback host would put the session on the wire in cleartext.
-	// requireSecureTransport refuses that; only loopback may use HTTP.
-	base, err := sanitizeAPIBaseURL(c.BaseURL)
-	if err != nil {
-		return err
-	}
-	c.BaseURL = base
-	return nil
 }
 
 func (c *APIClient) joinPath(path string) (string, error) {
@@ -144,7 +112,7 @@ func (c *APIClient) Post(path string, body interface{}, out interface{}) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("POST", fullURL, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(context.Background(), "POST", fullURL, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -161,7 +129,7 @@ func (c *APIClient) Put(path string, body interface{}, out interface{}) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("PUT", fullURL, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(context.Background(), "PUT", fullURL, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -178,7 +146,7 @@ func (c *APIClient) Patch(path string, body interface{}, out interface{}) error 
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("PATCH", fullURL, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(context.Background(), "PATCH", fullURL, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -191,7 +159,7 @@ func (c *APIClient) Delete(path string, out interface{}) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("DELETE", fullURL, nil)
+	req, err := http.NewRequestWithContext(context.Background(), "DELETE", fullURL, nil)
 	if err != nil {
 		return err
 	}
@@ -269,7 +237,7 @@ func (c *APIClient) GetRaw(path string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest("GET", fullURL, nil)
+	req, err := http.NewRequestWithContext(context.Background(), "GET", fullURL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -484,7 +452,7 @@ func (c *APIClient) StreamLines(path string, fn func(line string) bool) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest("GET", fullURL, nil)
+	req, err := http.NewRequestWithContext(context.Background(), "GET", fullURL, nil)
 	if err != nil {
 		return err
 	}

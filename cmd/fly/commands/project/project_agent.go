@@ -51,7 +51,9 @@ Example:
 
 func runAgentCreate(name, runtime string) error {
 	// Ensure agents directory exists
-	os.MkdirAll("agents", 0750)
+	if err := os.MkdirAll("agents", 0750); err != nil {
+		return fmt.Errorf("create agents directory: %w", err)
+	}
 
 	agentPath := filepath.Join("agents", name+".agt")
 

@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -130,8 +131,12 @@ func runFCIDoctor() error {
 }
 
 func fetchInstalledImplants() ([]implantHealth, error) {
-	endpoint := strings.TrimRight(APIURL(), "/") + "/v1/capabilities/installed"
-	req, err := http.NewRequest("GET", endpoint, nil)
+	base, err := apiBaseURL()
+	if err != nil {
+		return nil, err
+	}
+	endpoint := strings.TrimRight(base, "/") + "/v1/capabilities/installed"
+	req, err := http.NewRequestWithContext(context.Background(), "GET", endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -163,8 +168,12 @@ type doctorReport struct {
 
 func fetchDoctorReport() (doctorReport, error) {
 	var report doctorReport
-	endpoint := strings.TrimRight(APIURL(), "/") + "/v1/capabilities/doctor"
-	req, err := http.NewRequest("GET", endpoint, nil)
+	base, err := apiBaseURL()
+	if err != nil {
+		return report, err
+	}
+	endpoint := strings.TrimRight(base, "/") + "/v1/capabilities/doctor"
+	req, err := http.NewRequestWithContext(context.Background(), "GET", endpoint, nil)
 	if err != nil {
 		return report, err
 	}

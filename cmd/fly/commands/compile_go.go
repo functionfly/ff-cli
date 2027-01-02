@@ -5,6 +5,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/tui"
 )
 
@@ -161,9 +163,9 @@ func runCompileGo(cmd *cobra.Command) error {
 		fmt.Println()
 	}
 
-	execCmd := exec.Command("go", args...)
+	execCmd := exec.CommandContext(context.Background(), "go", args...)
 	execCmd.Dir = absDir
-	execCmd.Env = append(os.Environ(), "GOFLAGS=", "CGO_ENABLED=0")
+	execCmd.Env = childenv.Env("GOFLAGS=", "CGO_ENABLED=0")
 	if VerboseMode {
 		execCmd.Stdout = os.Stdout
 		execCmd.Stderr = os.Stderr

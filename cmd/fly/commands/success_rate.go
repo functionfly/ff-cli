@@ -70,7 +70,7 @@ func normaliseSuccessRateWithCalls(rate float64, totalCalls int64) float64 {
 	case rate <= 1:
 		return rate
 	default:
-		rate = rate / 100
+		rate /= 100
 		if rate > 1 {
 			return 1
 		}

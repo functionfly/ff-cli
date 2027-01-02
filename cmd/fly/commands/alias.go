@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -31,7 +32,6 @@ var (
 	aliasesMu     sync.Mutex
 	aliasesCache  AliasesFile
 	aliasesPathFn = defaultAliasesPath
-	aliasesLoaded bool
 )
 
 func defaultAliasesPath() (string, error) {
@@ -59,7 +59,6 @@ func loadAliases() (*AliasesFile, error) {
 				Version: "1.0.0",
 				Aliases: map[string]AliasEntry{},
 			}
-			aliasesLoaded = true
 			return &aliasesCache, nil
 		}
 		return nil, fmt.Errorf("could not read aliases: %w", err)
@@ -72,7 +71,6 @@ func loadAliases() (*AliasesFile, error) {
 		af.Aliases = map[string]AliasEntry{}
 	}
 	aliasesCache = af
-	aliasesLoaded = true
 	return &aliasesCache, nil
 }
 
@@ -81,7 +79,6 @@ func loadAliases() (*AliasesFile, error) {
 func ClearAliasesCache() {
 	aliasesMu.Lock()
 	defer aliasesMu.Unlock()
-	aliasesLoaded = false
 	aliasesCache = AliasesFile{}
 }
 
@@ -314,7 +311,7 @@ func execAlias(name, command string) error {
 	if err != nil {
 		return fmt.Errorf("could not resolve own executable: %w", err)
 	}
-	cmd := exec.Command(self, argv...)
+	cmd := exec.CommandContext(context.Background(), self, argv...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr

@@ -469,9 +469,10 @@ the pause/resume framing.`,
 }
 func printCanaryStatus(c *CanaryConfig) {
 	statusIcon := "🐤"
-	if c.Status == "promoted" {
+	switch c.Status {
+	case "promoted":
 		statusIcon = "✅"
-	} else if c.Status == "rolled_back" || c.Status == "cancelled" {
+	case "rolled_back", "cancelled":
 		statusIcon = "↩️ "
 	}
 	fmt.Printf("  Status        : %s %s\n", statusIcon, c.Status)

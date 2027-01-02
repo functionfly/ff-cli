@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 type BunBundler struct {
@@ -16,7 +18,7 @@ type BunBundler struct {
 func NewBunBundler() (*BunBundler, error) {
 	path, err := exec.LookPath("bun")
 	if err != nil {
-		return nil, &BundlerError{
+		return nil, &Error{
 			Code:    "bun_not_found",
 			Message: "bun not found in PATH",
 			Fix:     "Install bun: curl -fsSL https://bun.sh/install | bash",
@@ -27,7 +29,7 @@ func NewBunBundler() (*BunBundler, error) {
 
 func (b *BunBundler) Build(ctx context.Context, srcDir, entryFile string) ([]byte, error) {
 	if os.Getenv("FF_OFFLINE_MODE") == "1" {
-		return nil, &BundlerError{
+		return nil, &Error{
 			Code:    "offline_mode",
 			Message: "offline mode requires pre-bundled output",
 			Fix:     "Disable FF_OFFLINE_MODE or pre-bundle your code",
@@ -41,11 +43,12 @@ func (b *BunBundler) Build(ctx context.Context, srcDir, entryFile string) ([]byt
 		"--target=browser",
 		"--format=esm",
 		"--outfile=/dev/stdout")
+	cmd.Env = childenv.Env()
 	cmd.Stdout = output
 	cmd.Stderr = &bytes.Buffer{}
 
 	if err := cmd.Run(); err != nil {
-		return nil, &BundlerError{
+		return nil, &Error{
 			Code:    "bun_build_failed",
 			Message: fmt.Sprintf("bun build failed for %s", entryFile),
 			Cause:   err,
@@ -58,14 +61,14 @@ func (b *BunBundler) Build(ctx context.Context, srcDir, entryFile string) ([]byt
 
 func (b *BunBundler) Validate(source []byte) error {
 	if bytes.Contains(source, []byte("eval(")) {
-		return &BundlerError{
+		return &Error{
 			Code:    "eval_detected",
 			Message: "eval() is not allowed",
 			Fix:     "Remove eval() calls from your code",
 		}
 	}
 	if bytes.Contains(source, []byte("new Function")) {
-		return &BundlerError{
+		return &Error{
 			Code:    "function_constructor_detected",
 			Message: "new Function() is not allowed",
 			Fix:     "Replace new Function() with direct function definitions",

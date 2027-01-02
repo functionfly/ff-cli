@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/manifest"
 )
 
@@ -193,7 +194,8 @@ func compileJSToWasm(entryFile string, manifest *manifest.Manifest) ([]byte, err
 
 	// Set working directory to the source file directory for relative imports
 	workDir := filepath.Dir(entryFile)
-	cmd := exec.Command("javy", args...)
+	cmd := exec.CommandContext(context.Background(), "javy", args...)
+	cmd.Env = childenv.Env()
 	cmd.Dir = workDir
 
 	// Execute compilation
@@ -349,7 +351,8 @@ func compileJSToWasmWithContext(ctx context.Context, entryFile string, manifest 
 
 		// Set working directory to the source file directory for relative imports
 		workDir := filepath.Dir(entryFile)
-		cmd := exec.Command("javy", args...)
+		cmd := exec.CommandContext(ctx, "javy", args...)
+		cmd.Env = childenv.Env()
 		cmd.Dir = workDir
 
 		// Execute compilation

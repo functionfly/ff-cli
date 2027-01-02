@@ -4,12 +4,15 @@ Copyright © 2026 FunctionFly
 package commands
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 var (
@@ -104,7 +107,8 @@ func runCompileRust(cmd *cobra.Command) error {
 	}
 
 	// Run cargo build
-	execCmd := exec.Command("cargo", args...)
+	execCmd := exec.CommandContext(context.Background(), "cargo", args...)
+	execCmd.Env = childenv.Env()
 	execCmd.Dir = absProjectDir
 	execCmd.Stdout = os.Stdout
 	execCmd.Stderr = os.Stderr
@@ -150,7 +154,8 @@ func runCompileRust(cmd *cobra.Command) error {
 
 // checkWasiTarget checks if wasm32-wasip1 target is installed
 func checkWasiTarget() error {
-	checkCmd := exec.Command("rustup", "target", "list", "--installed")
+	checkCmd := exec.CommandContext(context.Background(), "rustup", "target", "list", "--installed")
+	checkCmd.Env = childenv.Env()
 	output, err := checkCmd.Output()
 	if err != nil {
 		return fmt.Errorf("failed to check wasm32-wasip1 target: %w", err)
@@ -158,7 +163,8 @@ func checkWasiTarget() error {
 
 	if !contains(string(output), "wasm32-wasip1") {
 		fmt.Println("Installing wasm32-wasip1 target...")
-		installCmd := exec.Command("rustup", "target", "add", "wasm32-wasip1")
+		installCmd := exec.CommandContext(context.Background(), "rustup", "target", "add", "wasm32-wasip1")
+		installCmd.Env = childenv.Env()
 		installCmd.Stdout = os.Stdout
 		installCmd.Stderr = os.Stderr
 

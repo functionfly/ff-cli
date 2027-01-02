@@ -370,11 +370,6 @@ func stripJSONCWithComments(raw []byte) ([]byte, map[string]string, error) {
 			// Track top-level keys via the simple state machine below.
 			out = append(out, c)
 			i++
-			if c == ',' {
-				// next key follows — flush pending comment to the bucket
-				// for the *next* key, by leaving it pending. It will be
-				// flushed when that key is parsed below.
-			}
 		default:
 			out = append(out, c)
 			i++
@@ -487,13 +482,14 @@ func canonicalValueString(raw json.RawMessage) string {
 	if len(trimmed) == 0 {
 		return "null"
 	}
-	if trimmed[0] == '{' {
+	switch trimmed[0] {
+	case '{':
 		// Recurse: re-marshal the nested object with canonical key order.
 		var nested map[string]json.RawMessage
 		if err := json.Unmarshal(trimmed, &nested); err == nil {
 			return canonicalObjectString(nested)
 		}
-	} else if trimmed[0] == '[' {
+	case '[':
 		var arr []json.RawMessage
 		if err := json.Unmarshal(trimmed, &arr); err == nil {
 			var b strings.Builder

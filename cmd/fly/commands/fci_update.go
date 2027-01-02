@@ -153,7 +153,3 @@ func runFCIUpdateLocal(yes bool) error {
 	fmt.Printf("✔ %s@%s updated\n", manifest.ID, manifest.Version)
 	return nil
 }
-
-// runFCITestCmd is exposed here so update.go doesn't need a circular import
-// with fci_test_cmd.go (whose NewFCITestCmd is the public constructor).
-func runFCITestCmd() *cobra.Command { return NewFCITestCmd() }

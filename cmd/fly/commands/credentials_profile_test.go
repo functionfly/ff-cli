@@ -75,11 +75,21 @@ func TestApplyProfileOverwritesEnv(t *testing.T) {
 
 	ApplyProfileToCredentials()
 
-	if got := os.Getenv("FF_TOKEN"); got != "ff_prod_token" {
-		t.Errorf("FF_TOKEN = %q, want ff_prod_token", got)
+	// The profile token must NOT be exported into FF_TOKEN (child processes
+	// inherit the environment). It is still the resolved credential because
+	// LoadCredentials reads the active profile's token from the keyring.
+	if got := os.Getenv("FF_TOKEN"); got != "ff_default_token" {
+		t.Errorf("FF_TOKEN = %q, want ff_default_token (profile token must not be exported)", got)
 	}
 	if got := os.Getenv("FF_API_URL"); got != "https://api.prod.example.com" {
 		t.Errorf("FF_API_URL = %q, want https://api.prod.example.com", got)
+	}
+	creds, err := LoadCredentials()
+	if err != nil {
+		t.Fatalf("LoadCredentials: %v", err)
+	}
+	if creds.Token != "ff_prod_token" {
+		t.Errorf("resolved token = %q, want ff_prod_token", creds.Token)
 	}
 }
 

@@ -203,7 +203,7 @@ func Box(title, content string) string {
 	if !colorEnabled {
 		var b strings.Builder
 		if title != "" {
-			b.WriteString(fmt.Sprintf("┌─[ %s ]", title))
+			fmt.Fprintf(&b, "┌─[ %s ]", title)
 			b.WriteString(strings.Repeat("─", max(0, width-len([]rune(title))-3)))
 			b.WriteString("┐\n")
 		} else {

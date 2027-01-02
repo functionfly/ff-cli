@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -138,7 +139,7 @@ func findFCIArtifact() (string, error) {
 	return "", fmt.Errorf("no .fci artifact found in current directory")
 }
 
-func printDryRun(art *implant.FCIArtifact, manifest *implant.ImplantManifest, artifactSize int, sigData []byte) error {
+func printDryRun(art *implant.FCIArtifact, manifest *implant.Manifest, artifactSize int, sigData []byte) error {
 	fmt.Printf("\n📋 Dry run - would publish:\n")
 	fmt.Printf("   Slug:      %s\n", manifest.ID)
 	fmt.Printf("   Name:      %s\n", manifest.Name)
@@ -177,20 +178,39 @@ func publishFCIArtifact(token string, art *implant.FCIArtifact, fciData, sigData
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 
-	writer.WriteField("slug", art.Manifest.Slug)
-	writer.WriteField("version", extractVersion(art.Manifest.YAML))
-	writer.WriteField("publisher_key_id", publisherKeyID)
-	writer.WriteField("algorithm", "hmac-sha256")
-
-	fciPart, _ := writer.CreateFormFile("artifact", "artifact.fci")
-	fciPart.Write(fciData)
-
-	if len(sigData) > 0 {
-		sigPart, _ := writer.CreateFormFile("signature", "SIGNATURE")
-		sigPart.Write(sigData)
+	fields := []struct{ key, value string }{
+		{"slug", art.Manifest.Slug},
+		{"version", extractVersion(art.Manifest.YAML)},
+		{"publisher_key_id", publisherKeyID},
+		{"algorithm", "hmac-sha256"},
+	}
+	for _, field := range fields {
+		if err := writer.WriteField(field.key, field.value); err != nil {
+			return nil, fmt.Errorf("write form field %s: %w", field.key, err)
+		}
 	}
 
-	writer.Close()
+	fciPart, err := writer.CreateFormFile("artifact", "artifact.fci")
+	if err != nil {
+		return nil, fmt.Errorf("create artifact part: %w", err)
+	}
+	if _, err := fciPart.Write(fciData); err != nil {
+		return nil, fmt.Errorf("write artifact: %w", err)
+	}
+
+	if len(sigData) > 0 {
+		sigPart, err := writer.CreateFormFile("signature", "SIGNATURE")
+		if err != nil {
+			return nil, fmt.Errorf("create signature part: %w", err)
+		}
+		if _, err := sigPart.Write(sigData); err != nil {
+			return nil, fmt.Errorf("write signature: %w", err)
+		}
+	}
+
+	if err := writer.Close(); err != nil {
+		return nil, fmt.Errorf("close multipart writer: %w", err)
+	}
 
 	cfg, err := LoadConfig()
 	if err != nil {
@@ -202,7 +222,7 @@ func publishFCIArtifact(token string, art *implant.FCIArtifact, fciData, sigData
 		apiURL = "https://api.functionfly.com"
 	}
 
-	req, err := http.NewRequest("POST", strings.TrimRight(apiURL, "/")+"/v1/capabilities/ffpkg/publish", body)
+	req, err := http.NewRequestWithContext(context.Background(), "POST", strings.TrimRight(apiURL, "/")+"/v1/capabilities/ffpkg/publish", body)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}

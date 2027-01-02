@@ -19,6 +19,11 @@ brew tap functionfly/homebrew-tap
 brew install --cask ff
 ```
 
+> **macOS note:** released macOS binaries are not yet Apple-notarized or
+> code-signed. The Homebrew cask no longer strips the quarantine attribute,
+> so Gatekeeper will block `brew install --cask ff` until notarization is
+> configured. Use the install script above (or build from source) for now.
+
 **Windows (PowerShell)**
 
 ```powershell
@@ -284,12 +289,16 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-GoReleaser produces signed releases (cosign-signed `checksums.txt`):
+GoReleaser produces releases with a cosign-signed `checksums.txt`:
 
 - Linux/macOS/Windows binaries (amd64 + arm64)
 - `.deb`, `.rpm`, `.apk` packages
 - Homebrew cask update (`functionfly/homebrew-tap`)
 - GitHub Release with changelog
+
+The checksum file is cosign-signed with the release workflow's keyless
+identity, but the binaries themselves are not yet platform code-signed
+(Apple notarization and Windows Authenticode are pending).
 
 ---
 

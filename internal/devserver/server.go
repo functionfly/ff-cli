@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -56,7 +59,9 @@ func New(cfg *Config) (*Server, error) {
 	}
 
 	kv := state.NewKVStore()
-	kv.Restore(cfg.DataDir)
+	if err := kv.Restore(cfg.DataDir); err != nil {
+		log.Printf("warning: failed to restore kv state: %v", err)
+	}
 
 	secrets := state.NewSecretsManager()
 	if envPath := findEnvFile(cfg.FunctionDir); envPath != "" {
@@ -66,7 +71,9 @@ func New(cfg *Config) (*Server, error) {
 	}
 
 	logBuffer := logs.NewRingBuffer(1000)
-	logBuffer.Load(filepath.Join(cfg.DataDir, "logs.json"))
+	if err := logBuffer.Load(filepath.Join(cfg.DataDir, "logs.json")); err != nil {
+		log.Printf("warning: failed to load logs: %v", err)
+	}
 
 	fnManifest := &manifest.FnManifest{
 		Name:    "local-dev",
@@ -134,12 +141,62 @@ func New(cfg *Config) (*Server, error) {
 		// A local development server has no reason to be reachable from
 		// off-host. `ff dev` binds 127.0.0.1 for the same reason.
 		Addr:         fmt.Sprintf("127.0.0.1:%d", cfg.Port),
-		Handler:      mux,
+		Handler:      s.guard(mux),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 30 * time.Second,
 	}
 
 	return s, nil
+}
+
+// guard rejects requests that did not come from a same-origin page served to
+// this loopback dev server.
+//
+// The dev server has no authentication: without these checks any web page in
+// the developer's browser could POST to http://127.0.0.1:8787 (DNS rebinding
+// or a cross-origin form/fetch) and run code, replay entries or touch KV
+// state. Requiring a loopback Host header, a matching Origin when present,
+// and a JSON Content-Type on POST closes that cross-origin path while leaving
+// local CLI/browser same-origin clients working.
+func (s *Server) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !s.allowedHost(r.Host) {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			u, err := url.Parse(origin)
+			if err != nil || !s.allowedHost(u.Host) {
+				http.Error(w, "forbidden origin", http.StatusForbidden)
+				return
+			}
+		}
+		if r.Method == http.MethodPost {
+			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if err != nil || mediaType != "application/json" {
+				http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// allowedHost reports whether host is a loopback host with the dev server's
+// port. SplitHostPort handles bracketed IPv6 ([::1]:port).
+func (s *Server) allowedHost(host string) bool {
+	hostname, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return false
+	}
+	if port != strconv.Itoa(s.port) {
+		return false
+	}
+	switch hostname {
+	case "127.0.0.1", "localhost", "::1":
+		return true
+	}
+	return false
 }
 
 func (s *Server) Start(ctx context.Context) error {
@@ -172,7 +229,7 @@ func (s *Server) Start(ctx context.Context) error {
 func (s *Server) findAvailablePort(start int) (int, error) {
 	for port := start; port < start+100; port++ {
 		addr := fmt.Sprintf("127.0.0.1:%d", port)
-		ln, err := net.Listen("tcp", addr)
+		ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
 		if err == nil {
 			ln.Close()
 			return port, nil
@@ -206,10 +263,16 @@ func (s *Server) Shutdown() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	s.httpServer.Shutdown(ctx)
+	if err := s.httpServer.Shutdown(ctx); err != nil {
+		log.Printf("warning: http server shutdown: %v", err)
+	}
 
-	s.kv.Persist(s.dataDir)
-	s.logBuffer.Persist(s.dataDir)
+	if err := s.kv.Persist(s.dataDir); err != nil {
+		log.Printf("warning: failed to persist kv state: %v", err)
+	}
+	if err := s.logBuffer.Persist(s.dataDir); err != nil {
+		log.Printf("warning: failed to persist logs: %v", err)
+	}
 
 	log.Println("Dev server stopped")
 }
@@ -373,7 +436,7 @@ func (s *Server) handleKVGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Write(value)
+	_, _ = w.Write(value)
 }
 
 func (s *Server) handleKVPut(w http.ResponseWriter, r *http.Request) {

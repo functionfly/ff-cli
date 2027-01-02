@@ -8,8 +8,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/functionfly/ff-cli/internal/localbuild"
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/localbuild"
 )
 
 func NewBuildCmd() *cobra.Command {

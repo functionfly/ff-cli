@@ -1,7 +1,9 @@
 package devserver
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -31,7 +33,13 @@ func newTestServer(t *testing.T) *Server {
 
 func doReq(t *testing.T, s *Server, method, path string, body io.Reader) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, path, body)
+	req := httptest.NewRequestWithContext(context.Background(), method, path, body)
+	// The guard requires a loopback Host with the server's port and a JSON
+	// Content-Type on POST; same-origin local clients send both.
+	req.Host = fmt.Sprintf("127.0.0.1:%d", s.port)
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	rec := httptest.NewRecorder()
 	s.httpServer.Handler.ServeHTTP(rec, req)
 	return rec
@@ -223,6 +231,51 @@ func TestResetDevStateEmptiesPersistedFiles(t *testing.T) {
 	}
 	if len(fresh.Keys()) != 0 {
 		t.Errorf("state not reset: %v", fresh.Keys())
+	}
+}
+
+func TestServerGuardRejectsForeignHost(t *testing.T) {
+	s := newTestServer(t)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/health", nil)
+	req.Host = "evil.example"
+	rec := httptest.NewRecorder()
+	s.httpServer.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("foreign Host = %d, want 403", rec.Code)
+	}
+}
+
+func TestServerGuardRejectsForeignOrigin(t *testing.T) {
+	s := newTestServer(t)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/health", nil)
+	req.Host = fmt.Sprintf("127.0.0.1:%d", s.port)
+	req.Header.Set("Origin", "https://evil.example")
+	rec := httptest.NewRecorder()
+	s.httpServer.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("foreign Origin = %d, want 403", rec.Code)
+	}
+
+	// A same-origin loopback Origin is allowed.
+	req = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/health", nil)
+	req.Host = fmt.Sprintf("127.0.0.1:%d", s.port)
+	req.Header.Set("Origin", fmt.Sprintf("http://localhost:%d", s.port))
+	rec = httptest.NewRecorder()
+	s.httpServer.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("loopback same-origin Origin = %d, want 200", rec.Code)
+	}
+}
+
+func TestServerGuardRequiresJSONForPost(t *testing.T) {
+	s := newTestServer(t)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/replay", strings.NewReader(`{"entry_index":0}`))
+	req.Host = fmt.Sprintf("127.0.0.1:%d", s.port)
+	req.Header.Set("Content-Type", "text/plain")
+	rec := httptest.NewRecorder()
+	s.httpServer.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("text/plain POST = %d, want 415", rec.Code)
 	}
 }
 

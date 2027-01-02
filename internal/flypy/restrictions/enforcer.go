@@ -44,17 +44,17 @@ func (e CompileError) FormatError() string {
 	var builder strings.Builder
 
 	// Header with error type
-	builder.WriteString(fmt.Sprintf("❌ Compilation Error: %s\n", e.Type))
-	builder.WriteString(fmt.Sprintf("   Line %d: %s\n", e.Line, e.Message))
+	fmt.Fprintf(&builder, "❌ Compilation Error: %s\n", e.Type)
+	fmt.Fprintf(&builder, "   Line %d: %s\n", e.Line, e.Message)
 
 	// Add suggestion if available
 	if e.Suggestion != "" {
-		builder.WriteString(fmt.Sprintf("   💡 Tip: %s\n", e.Suggestion))
+		fmt.Fprintf(&builder, "   💡 Tip: %s\n", e.Suggestion)
 	}
 
 	// Add doc link if available
 	if e.DocLink != "" {
-		builder.WriteString(fmt.Sprintf("   📖 Docs: %s\n", e.DocLink))
+		fmt.Fprintf(&builder, "   📖 Docs: %s\n", e.DocLink)
 	}
 
 	return builder.String()
@@ -104,6 +104,7 @@ var ComplexModules = map[string]bool{
 }
 
 // AllowedModules is the default whitelist (for backward compatibility)
+//
 // Deprecated: Use GetAllowedModules(mode) instead
 var AllowedModules = DeterministicModules
 
@@ -472,7 +473,8 @@ func isImport(stmt map[string]interface{}) bool {
 func checkImportWithMode(stmt map[string]interface{}, errors *[]CompileError, allowedModules map[string]bool, mode ExecutionMode) {
 	nodeType := parser.GetNodeType(stmt)
 
-	if nodeType == "Import" {
+	switch nodeType {
+	case "Import":
 		// Check Import statements: from stmt.names, check each alias.name
 		if names, ok := stmt["names"].([]interface{}); ok {
 			for _, nameInterface := range names {
@@ -489,7 +491,7 @@ func checkImportWithMode(stmt map[string]interface{}, errors *[]CompileError, al
 				}
 			}
 		}
-	} else if nodeType == "ImportFrom" {
+	case "ImportFrom":
 		// Check ImportFrom statements: check stmt.module
 		if module, ok := stmt["module"].(string); ok {
 			if allowedModules != nil && !allowedModules[module] {

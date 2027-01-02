@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -93,7 +94,11 @@ func runFCIPublish(artifact, sigFile string, skipConfirm bool) error {
 		return fmt.Errorf("read signature: %w", err)
 	}
 
-	endpoint := strings.TrimRight(APIURL(), "/") + "/v1/capability-uploads"
+	base, err := apiBaseURL()
+	if err != nil {
+		return err
+	}
+	endpoint := strings.TrimRight(base, "/") + "/v1/capability-uploads"
 	req, err := newMultipartUpload(endpoint, manifest, artBody, sigBody, token)
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
@@ -173,7 +178,7 @@ func newMultipartUpload(endpoint string, manifest *fciManifest, artifact, sig []
 		return nil, err
 	}
 
-	req, err := http.NewRequest("POST", endpoint, body)
+	req, err := http.NewRequestWithContext(context.Background(), "POST", endpoint, body)
 	if err != nil {
 		return nil, err
 	}

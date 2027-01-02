@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bufio"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -130,15 +131,17 @@ func PromptConfirm(question string, defaultYes bool) bool {
 	return answer == "y" || answer == "yes"
 }
 
-// resolveBaseURL returns the API base URL, checking env then config then default.
-func resolveBaseURL() string {
+// resolveBaseURL returns the validated API base URL, checking env then
+// config then default. Every caller sends credentials to this URL, so the
+// TLS guard runs here — there is no unvalidated path for a bearer token.
+func resolveBaseURL() (string, error) {
+	raw := "https://api.functionfly.com"
 	if baseURL := os.Getenv("FF_API_URL"); baseURL != "" {
-		return baseURL
+		raw = baseURL
+	} else if cfg, _ := LoadConfig(); cfg != nil && cfg.API.URL != "" {
+		raw = cfg.API.URL
 	}
-	if cfg, _ := LoadConfig(); cfg != nil && cfg.API.URL != "" {
-		return cfg.API.URL
-	}
-	return "https://api.functionfly.com"
+	return sanitizeAPIBaseURL(raw)
 }
 
 // resolveAuthSiteURL returns the dashboard / auth site base URL used for
@@ -270,13 +273,13 @@ func openBrowser(targetURL string) error {
 		cmd = "xdg-open"
 		args = []string{u.String()}
 	}
-	err = exec.Command(cmd, args...).Run()
+	err = exec.CommandContext(context.Background(), cmd, args...).Run()
 	if err != nil {
 		if runtime.GOOS == "windows" {
 			// rundll32 may be unavailable in a trimmed PATH; explorer
 			// is the conventional second choice and is equally safe
 			// (it also does not go through a command line re-parse).
-			if err2 := exec.Command("explorer.exe", u.String()).Run(); err2 == nil {
+			if err2 := exec.CommandContext(context.Background(), "explorer.exe", u.String()).Run(); err2 == nil {
 				return nil
 			}
 		}

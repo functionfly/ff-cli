@@ -68,7 +68,7 @@ Examples:
 	cmd.Flags().BoolVar(&reveal, "reveal", false, "Print the secret value in plaintext (required with --format raw|json)")
 	cmd.Flags().String("output", "", "Write the secret to a file (0600) instead of stdout")
 	_ = cmd.MarkFlagFilename("output")
-	cmd.RegisterFlagCompletionFunc("env", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	_ = cmd.RegisterFlagCompletionFunc("env", func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		return []string{"development", "staging", "production"}, cobra.ShellCompDirectiveNoFileComp
 	})
 	return cmd

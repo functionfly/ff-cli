@@ -54,7 +54,10 @@ func runEmbed(args []string, lang, method, env string, asJSON bool) error {
 		return err
 	}
 
-	baseURL := APIURL()
+	baseURL, err := apiBaseURL()
+	if err != nil {
+		return err
+	}
 	endpoint := fmt.Sprintf("%s/v1/fx/%s/%s", baseURL, author, name)
 	if env != "" {
 		endpoint = fmt.Sprintf("%s/v1/fx/%s/%s@%s", baseURL, author, name, env)
@@ -273,7 +276,7 @@ request['Content-Type'] = 'application/json'%s
 request.body = { key: 'value' }.to_json
 
 response = http.request(request)
-puts JSON.parse(response.body)`, endpoint, strings.Title(strings.ToLower(method)), auth)
+puts JSON.parse(response.body)`, endpoint, httpMethodTitle(method), auth)
 }
 
 func snippetPHP(endpoint, method, token string) string {
@@ -334,5 +337,13 @@ var content = new StringContent(payload, Encoding.UTF8, "application/json");
 
 var response = await client.%sAsync("%s", content);
 var result = await response.Content.ReadAsStringAsync();
-Console.WriteLine(result);`, auth, strings.Title(strings.ToLower(method)), endpoint)
+Console.WriteLine(result);`, auth, httpMethodTitle(method), endpoint)
+}
+
+func httpMethodTitle(method string) string {
+	m := strings.ToLower(method)
+	if m == "" {
+		return ""
+	}
+	return strings.ToUpper(m[:1]) + m[1:]
 }

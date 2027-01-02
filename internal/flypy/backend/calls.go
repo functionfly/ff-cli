@@ -251,7 +251,7 @@ func GenerateModuleCallWithKwargs(module, fn string, argStrs []string, kwargs ma
 				// Extract first character from string literal
 				if strings.HasPrefix(delimiter, "\"") && strings.HasSuffix(delimiter, "\"") && len(delimiter) >= 3 {
 					char := delimiter[1:2] // Get first char after opening quote
-					optionsBuilder.WriteString(fmt.Sprintf(".with_delimiter('%s')", char))
+					fmt.Fprintf(&optionsBuilder, ".with_delimiter('%s')", char)
 				}
 			}
 
@@ -259,7 +259,7 @@ func GenerateModuleCallWithKwargs(module, fn string, argStrs []string, kwargs ma
 			if quotechar, ok := kwargs["quotechar"]; ok {
 				if strings.HasPrefix(quotechar, "\"") && strings.HasSuffix(quotechar, "\"") && len(quotechar) >= 3 {
 					char := quotechar[1:2]
-					optionsBuilder.WriteString(fmt.Sprintf(".with_quote('%s')", char))
+					fmt.Fprintf(&optionsBuilder, ".with_quote('%s')", char)
 				}
 			}
 
@@ -279,23 +279,20 @@ func GenerateModuleCallWithKwargs(module, fn string, argStrs []string, kwargs ma
 			if encoding, ok := kwargs["encoding"]; ok {
 				if strings.HasPrefix(encoding, "\"") && strings.HasSuffix(encoding, "\"") {
 					enc := strings.Trim(encoding, "\"")
-					if enc == "latin1" || enc == "iso-8859-1" {
+					switch enc {
+					case "latin1", "iso-8859-1":
 						optionsBuilder.WriteString(".with_encoding(Encoding::Latin1)")
-					} else if enc == "windows-1252" || enc == "cp1252" {
+					case "windows-1252", "cp1252":
 						optionsBuilder.WriteString(".with_encoding(Encoding::Windows1252)")
-					} else if enc == "utf-16" || enc == "utf16" {
+					case "utf-16", "utf16", "utf-16le", "utf16le":
 						optionsBuilder.WriteString(".with_encoding(Encoding::Utf16Le)")
-					} else if enc == "utf-16le" || enc == "utf16le" {
-						optionsBuilder.WriteString(".with_encoding(Encoding::Utf16Le)")
-					} else if enc == "utf-16be" || enc == "utf16be" {
+					case "utf-16be", "utf16be":
 						optionsBuilder.WriteString(".with_encoding(Encoding::Utf16Be)")
-					} else if enc == "utf-32" || enc == "utf32" {
+					case "utf-32", "utf32", "utf-32le", "utf32le":
 						optionsBuilder.WriteString(".with_encoding(Encoding::Utf32Le)")
-					} else if enc == "utf-32le" || enc == "utf32le" {
-						optionsBuilder.WriteString(".with_encoding(Encoding::Utf32Le)")
-					} else if enc == "utf-32be" || enc == "utf32be" {
+					case "utf-32be", "utf32be":
 						optionsBuilder.WriteString(".with_encoding(Encoding::Utf32Be)")
-					} else {
+					default:
 						// Default to UTF-8 for unknown encodings
 						optionsBuilder.WriteString(".with_encoding(Encoding::Utf8)")
 					}
@@ -304,11 +301,12 @@ func GenerateModuleCallWithKwargs(module, fn string, argStrs []string, kwargs ma
 
 			// Handle type inference mode
 			if typeInference, ok := kwargs["type_inference"]; ok {
-				if typeInference == "\"none\"" {
+				switch typeInference {
+				case "\"none\"":
 					optionsBuilder.WriteString(".with_type_inference(TypeInferenceMode::None)")
-				} else if typeInference == "\"aggressive\"" {
+				case "\"aggressive\"":
 					optionsBuilder.WriteString(".with_type_inference(TypeInferenceMode::Aggressive)")
-				} else {
+				default:
 					// Default to basic
 					optionsBuilder.WriteString(".with_type_inference(TypeInferenceMode::Basic)")
 				}
@@ -319,7 +317,7 @@ func GenerateModuleCallWithKwargs(module, fn string, argStrs []string, kwargs ma
 				if strings.HasPrefix(maxRecords, "\"") && strings.HasSuffix(maxRecords, "\"") {
 					maxStr := strings.Trim(maxRecords, "\"")
 					if max, err := strconv.Atoi(maxStr); err == nil {
-						optionsBuilder.WriteString(fmt.Sprintf(".with_max_records(%d)", max))
+						fmt.Fprintf(&optionsBuilder, ".with_max_records(%d)", max)
 					}
 				}
 			}

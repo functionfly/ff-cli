@@ -6,10 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/fxamacker/cbor/v2"
 	"io"
 	"os"
 	"time"
+
+	"github.com/fxamacker/cbor/v2"
 
 	"golang.org/x/crypto/ed25519"
 )

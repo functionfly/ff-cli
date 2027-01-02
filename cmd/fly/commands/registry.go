@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,8 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/functionfly/ff-cli/internal/version"
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/version"
 )
 
 // doOnce performs a single request attempt with the standard auth headers
@@ -370,7 +372,7 @@ func recordInstallCount(client *APIClient, base string) {
 	if err != nil {
 		return
 	}
-	req, err := http.NewRequest("POST", fullURL, bytes.NewReader([]byte(`{}`)))
+	req, err := http.NewRequestWithContext(context.Background(), "POST", fullURL, bytes.NewReader([]byte(`{}`)))
 	if err != nil {
 		return
 	}
@@ -577,7 +579,7 @@ pipeline with the checks that passed. Warnings never block; failures do.`,
 			if err != nil {
 				return err
 			}
-			req, err := http.NewRequest("POST", fullURL, bytes.NewReader(data))
+			req, err := http.NewRequestWithContext(context.Background(), "POST", fullURL, bytes.NewReader(data))
 			if err != nil {
 				return err
 			}

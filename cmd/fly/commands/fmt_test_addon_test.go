@@ -31,7 +31,7 @@ func TestFmtPreservesCommentsAndCanonicalizesOrder(t *testing.T) {
 	idxVer := strings.Index(out, `"version"`)
 	idxRun := strings.Index(out, `"runtime"`)
 	idxDesc := strings.Index(out, `"description"`)
-	if !(idxName < idxVer && idxVer < idxRun && idxRun < idxDesc) {
+	if idxName >= idxVer || idxVer >= idxRun || idxRun >= idxDesc {
 		t.Errorf("keys not in canonical order:\n%s", out)
 	}
 	// Comments should survive a round-trip.

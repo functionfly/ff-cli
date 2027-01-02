@@ -3,6 +3,7 @@ package commands
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +15,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 func NewFCIBuildCmd() *cobra.Command {
@@ -141,7 +144,8 @@ func compileOrSkipTS(skipTS bool, entry string) ([]byte, error) {
 		if _, err := exec.LookPath("tsc"); err != nil {
 			return nil, fmt.Errorf("`tsc` not on PATH — install with `bun add -d typescript` or pass --no-ts")
 		}
-		tsc := exec.Command("tsc", "--outDir", "dist-tsc", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler")
+		tsc := exec.CommandContext(context.Background(), "tsc", "--outDir", "dist-tsc", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler")
+		tsc.Env = childenv.Env()
 		tsc.Stdout = os.Stdout
 		tsc.Stderr = os.Stderr
 		if err := tsc.Run(); err != nil {

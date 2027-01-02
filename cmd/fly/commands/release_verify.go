@@ -12,8 +12,6 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
-
-	"github.com/creativeprojects/go-selfupdate"
 )
 
 // releaseRepo is the GitHub repository that publishes the CLI releases.
@@ -23,6 +21,9 @@ const releaseRepo = "functionfly/ff-cli"
 // signing. A verifier that does not pin the issuer would accept any
 // keyless signature from any identity provider.
 const releaseOIDCIssuer = "https://token.actions.githubusercontent.com"
+
+// cosignVerifyFunc verifies a cosign keyless signature over a blob.
+type cosignVerifyFunc func(ctx context.Context, repo string, blob, sig, cert []byte) error
 
 // releaseVerifier verifies that a release asset is authentic.
 //
@@ -45,15 +46,41 @@ const releaseOIDCIssuer = "https://token.actions.githubusercontent.com"
 // binds the checksum list to a keyless OIDC identity issued to THIS
 // repository's release workflow, which a stolen token cannot mint.
 //
+// The signature is checked twice: once by verifyReleaseChecksum before the
+// download starts, and again in Validate over the exact checksums bytes the
+// updater itself downloads. The second check closes the gap between
+// "the checksums we verified" and "the checksums we used for the digest" —
+// an attacker who swaps checksums.txt after the preflight check cannot
+// produce a valid signature for the replacement.
+//
 // Every failure is fatal. A release we cannot authenticate is not a
 // release we may install.
 type releaseVerifier struct {
 	repo    string
 	version string
+	// sig and cert are the cosign signature and certificate for the
+	// release's checksums.txt, loaded and verified by
+	// verifyReleaseChecksum before the updater downloads anything.
+	sig  []byte
+	cert []byte
+	// verifyBlob is the cosign check; nil means run the cosign binary.
+	verifyBlob cosignVerifyFunc
 }
 
 // releaseChecksumAsset is the name of the asset holding every digest.
 const releaseChecksumAsset = "checksums.txt"
+
+// verify runs the cosign signature check for blob.
+func (v *releaseVerifier) verify(ctx context.Context, blob, sig, cert []byte) error {
+	if len(sig) == 0 || len(cert) == 0 {
+		return fmt.Errorf("release signature material is missing")
+	}
+	fn := v.verifyBlob
+	if fn == nil {
+		fn = cosignVerifyBlob
+	}
+	return fn(ctx, v.repo, blob, sig, cert)
+}
 
 // Validate implements selfupdate.Validator.
 //
@@ -64,15 +91,27 @@ const releaseChecksumAsset = "checksums.txt"
 //
 // The library cannot express "verify the checksum file's SIGNATURE" —
 // it hands us raw bytes with no notion of provenance — so the signature
-// check happens here, on the bytes we were given.
+// check happens here, on the checksums bytes the library just downloaded.
 func (v *releaseVerifier) Validate(filename string, release, asset []byte) error {
-	// 1. The checksum file must list this exact asset.
+	// 0. The signature material loaded before the download must be present.
+	if len(v.sig) == 0 || len(v.cert) == 0 {
+		return fmt.Errorf("cannot verify %s: the release checksums signature was not loaded", filename)
+	}
+
+	// 1. The checksum bytes the updater downloaded must carry a valid cosign
+	//    signature from this repository's release workflow. This runs over
+	//    the EXACT bytes used for the digest check below.
+	if err := v.verify(context.Background(), asset, v.sig, v.cert); err != nil {
+		return fmt.Errorf("checksums signature verification failed: %w", err)
+	}
+
+	// 2. The checksum file must list this exact asset.
 	expected, err := checksumFor(filename, asset)
 	if err != nil {
 		return err
 	}
 
-	// 2. The asset's digest must match.
+	// 3. The asset's digest must match.
 	sum := sha256.Sum256(release)
 	actual := hex.EncodeToString(sum[:])
 	if !strings.EqualFold(actual, expected) {
@@ -118,7 +157,8 @@ func checksumFor(filename string, content []byte) (string, error) {
 }
 
 // verifyReleaseChecksum verifies the cosign signature over the release's
-// checksums file.
+// checksums file and stashes the signature material on v so Validate can
+// re-check the checksums bytes the updater downloads.
 //
 // It runs BEFORE the archive is downloaded or installed, and it fails
 // closed: cosign missing, the signature missing, or the signature not
@@ -127,7 +167,7 @@ func checksumFor(filename string, content []byte) (string, error) {
 // The certificate identity is pinned to this repository's release
 // workflow, and the OIDC issuer is pinned to GitHub Actions. Without both
 // pins, cosign would accept a valid signature from any keyless identity.
-func verifyReleaseChecksum(ctx context.Context, v *releaseVerifier, rel *selfupdate.Release) error {
+func verifyReleaseChecksum(ctx context.Context, v *releaseVerifier) error {
 	base := fmt.Sprintf("https://github.com/%s/releases/download/v%s", v.repo, v.version)
 
 	checksumsURL := base + "/" + releaseChecksumAsset
@@ -147,25 +187,36 @@ func verifyReleaseChecksum(ctx context.Context, v *releaseVerifier, rel *selfupd
 		return fmt.Errorf("could not download the release certificate: %w", err)
 	}
 
+	if err := v.verify(ctx, sums, sig, cert); err != nil {
+		return fmt.Errorf("release signature verification failed: %w", err)
+	}
+
+	v.sig = sig
+	v.cert = cert
+	return nil
+}
+
+// cosignVerifyBlob verifies a cosign keyless signature over blob with the
+// cosign binary.
+//
+// The certificate identity is pinned to this repository's release workflow
+// and the issuer to GitHub Actions. There is deliberately NO environment
+// override for the identity: an FF_COSIGN_IDENTITY variable that can widen
+// the accepted identity turns the pin into a no-op for anyone who can set
+// one environment variable.
+func cosignVerifyBlob(ctx context.Context, repo string, blob, sig, cert []byte) error {
 	cosign, err := exec.LookPath("cosign")
 	if err != nil {
 		return fmt.Errorf("cosign is required to verify the release but was not found in PATH: %w", err)
 	}
 
-	// cosign's --certificate-identity is an exact string match, so a release
-	// tag (which varies per release) has to be matched as a regexp.
-	identityRegexp := os.Getenv("FF_COSIGN_IDENTITY")
-	if identityRegexp == "" {
-		identityRegexp = releaseIdentityRegexp(v.repo)
-	}
-
 	// cosign verify-blob reads the blob from stdin when given "-".
 	cmd := exec.CommandContext(ctx, cosign, "verify-blob",
-		"--certificate-identity-regexp", identityRegexp,
+		"--certificate-identity-regexp", releaseIdentityRegexp(repo),
 		"--certificate-oidc-issuer", releaseOIDCIssuer,
 		"-",
 	)
-	cmd.Stdin = bytes.NewReader(sums)
+	cmd.Stdin = bytes.NewReader(blob)
 
 	// The certificate and signature are passed as files, so write them to
 	// a temporary directory that is removed on the way out.
@@ -187,7 +238,7 @@ func verifyReleaseChecksum(ctx context.Context, v *releaseVerifier, rel *selfupd
 
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("release signature verification failed: %w: %s", err, strings.TrimSpace(string(out)))
+		return fmt.Errorf("cosign verify-blob failed: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }

@@ -227,7 +227,7 @@ func parseDependencySpec(spec string) PythonDependency {
 
 	// Find the package name (everything before the first version operator)
 	operators := []string{">=", "<=", "!=", "==", ">", "<", "~=", "!="}
-	var splitIndex int = -1
+	splitIndex := -1
 
 	for _, op := range operators {
 		if idx := strings.Index(spec, op); idx != -1 {

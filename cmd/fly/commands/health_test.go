@@ -33,7 +33,7 @@ func TestHealthPrintsPlatformPercentageAsPercentage(t *testing.T) {
 		})
 	}), func(_ string) {
 		out := captureStdout(t, func() {
-			status, err := printHealth(context.Background(), NewAPIClientWithToken("t"), "alice", "my-fn", false, 0.95, 0.80)
+			status, err := printHealth(context.Background(), mustTestAPIClient(t, "t"), "alice", "my-fn", false, 0.95, 0.80)
 			if err != nil {
 				t.Fatalf("printHealth: %v", err)
 			}
@@ -68,7 +68,7 @@ func TestHealthClassifiesLowSuccessRateAsUnhealthy(t *testing.T) {
 		})
 	}), func(_ string) {
 		out := captureStdout(t, func() {
-			status, err := printHealth(context.Background(), NewAPIClientWithToken("t"), "alice", "my-fn", false, 0.95, 0.80)
+			status, err := printHealth(context.Background(), mustTestAPIClient(t, "t"), "alice", "my-fn", false, 0.95, 0.80)
 			if err != nil {
 				t.Fatalf("printHealth: %v", err)
 			}
@@ -98,7 +98,7 @@ func TestHealthJSONEmitsNormalisedRate(t *testing.T) {
 		})
 	}), func(_ string) {
 		out := captureStdout(t, func() {
-			status, err := printHealth(context.Background(), NewAPIClientWithToken("t"), "alice", "my-fn", true, 0.95, 0.80)
+			status, err := printHealth(context.Background(), mustTestAPIClient(t, "t"), "alice", "my-fn", true, 0.95, 0.80)
 			if err != nil {
 				t.Fatalf("printHealth: %v", err)
 			}

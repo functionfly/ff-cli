@@ -3,6 +3,7 @@ package commands
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -379,8 +380,12 @@ func runAgentMessage(address, message string, stream bool) error {
 	}
 
 	body, _ := json.Marshal(map[string]interface{}{"message": message})
-	url := strings.TrimRight(APIURL(), "/") + "/v1/agents/" + address + "/message"
-	req, err := http.NewRequest("POST", url, bytes.NewReader(body))
+	base, err := apiBaseURL()
+	if err != nil {
+		return err
+	}
+	url := strings.TrimRight(base, "/") + "/v1/agents/" + address + "/message"
+	req, err := http.NewRequestWithContext(context.Background(), "POST", url, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

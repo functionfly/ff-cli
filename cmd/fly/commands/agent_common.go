@@ -3,6 +3,7 @@ package commands
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -96,7 +97,11 @@ func agentManifestValidationErrors(m *agentManifest) []string {
 }
 
 func newAgentRequest(method, path string, body interface{}) (*http.Request, error) {
-	url := strings.TrimRight(APIURL(), "/") + path
+	base, err := apiBaseURL()
+	if err != nil {
+		return nil, err
+	}
+	url := strings.TrimRight(base, "/") + path
 	var reader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -105,7 +110,7 @@ func newAgentRequest(method, path string, body interface{}) (*http.Request, erro
 		}
 		reader = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, url, reader)
+	req, err := http.NewRequestWithContext(context.Background(), method, url, reader)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +262,7 @@ func writeAgentZipEntry(zw *zip.Writer, name string, data []byte) error {
 		Name:   name,
 		Method: zip.Deflate,
 	}
-	header.SetModTime(time.Now())
+	header.Modified = time.Now()
 	w, err := zw.CreateHeader(header)
 	if err != nil {
 		return err

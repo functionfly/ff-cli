@@ -118,7 +118,7 @@ func (c *NPMClient) getFromRedis(ctx context.Context, key string) ([]byte, error
 // saveToRedis saves data to Redis cache with TTL
 func (c *NPMClient) saveToRedis(ctx context.Context, key string, data []byte, ttl time.Duration) error {
 	if c.redisClient == nil {
-		return fmt.Errorf("Redis client not configured")
+		return fmt.Errorf("redis client not configured")
 	}
 
 	return c.redisClient.Set(ctx, key, data, ttl).Err()

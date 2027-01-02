@@ -303,7 +303,7 @@ func TestParseManifest_JSON(t *testing.T) {
 }
 
 func TestImplantManifest_Validate(t *testing.T) {
-	validManifest := &ImplantManifest{
+	validManifest := &Manifest{
 		ID:       "test-id",
 		Name:     "Test",
 		Version:  "1.0.0",
@@ -316,7 +316,7 @@ func TestImplantManifest_Validate(t *testing.T) {
 }
 
 func TestImplantManifest_ValidateMissingID(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		Name:     "Test",
 		Version:  "1.0.0",
 		Category: "utility",
@@ -328,7 +328,7 @@ func TestImplantManifest_ValidateMissingID(t *testing.T) {
 }
 
 func TestImplantManifest_ValidateMissingName(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:       "test-id",
 		Version:  "1.0.0",
 		Category: "utility",
@@ -340,7 +340,7 @@ func TestImplantManifest_ValidateMissingName(t *testing.T) {
 }
 
 func TestImplantManifest_ValidateMissingVersion(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:       "test-id",
 		Name:     "Test",
 		Category: "utility",
@@ -352,7 +352,7 @@ func TestImplantManifest_ValidateMissingVersion(t *testing.T) {
 }
 
 func TestImplantManifest_ValidateInvalidSemver(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:       "test-id",
 		Name:     "Test",
 		Version:  "not-semver",
@@ -365,7 +365,7 @@ func TestImplantManifest_ValidateInvalidSemver(t *testing.T) {
 }
 
 func TestImplantManifest_ValidateMissingCategory(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:      "test-id",
 		Name:    "Test",
 		Version: "1.0.0",
@@ -377,7 +377,7 @@ func TestImplantManifest_ValidateMissingCategory(t *testing.T) {
 }
 
 func TestImplantManifest_ValidateCertifiesWithoutActions(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:        "test-id",
 		Name:      "Test",
 		Version:   "1.0.0",
@@ -391,7 +391,7 @@ func TestImplantManifest_ValidateCertifiesWithoutActions(t *testing.T) {
 }
 
 func TestImplantManifest_ValidateCertifiesUnknownAction(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:        "test-id",
 		Name:      "Test",
 		Version:   "1.0.0",
@@ -406,7 +406,7 @@ func TestImplantManifest_ValidateCertifiesUnknownAction(t *testing.T) {
 }
 
 func TestImplantManifest_ValidateEmptyActionName(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:       "test-id",
 		Name:     "Test",
 		Version:  "1.0.0",
@@ -436,7 +436,7 @@ func TestValidateSemver(t *testing.T) {
 }
 
 func TestImplantManifest_ToYAML(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:       "test-id",
 		Name:     "Test",
 		Version:  "1.0.0",
@@ -454,7 +454,7 @@ func TestImplantManifest_ToYAML(t *testing.T) {
 }
 
 func TestImplantManifest_ToJSON(t *testing.T) {
-	m := &ImplantManifest{
+	m := &Manifest{
 		ID:       "test-id",
 		Name:     "Test",
 		Version:  "1.0.0",

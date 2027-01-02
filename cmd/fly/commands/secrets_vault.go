@@ -3,6 +3,7 @@ package commands
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 var providerNames = []string{"stripe", "openai", "aws", "github", "discord", "generic"}
@@ -1447,7 +1450,8 @@ func detectSecretsInDirectory(path string) []DetectedSecret {
 // in the current working directory; an empty PATH lookup or non-zero exit
 // is returned as an error.
 func runCommand(name string, args ...string) (string, error) {
-	c := exec.Command(name, args...)
+	c := exec.CommandContext(context.Background(), name, args...)
+	c.Env = childenv.Env()
 	c.Dir, _ = os.Getwd()
 	var buf bytes.Buffer
 	c.Stdout = &buf

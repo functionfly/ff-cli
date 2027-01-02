@@ -161,9 +161,7 @@ func TestReadSinceFiltersByTimestamp(t *testing.T) {
 		{Timestamp: now.Add(time.Minute), Level: LogLevelInfo, Message: "new1"},
 		{Timestamp: now.Add(2 * time.Minute), Level: LogLevelInfo, Message: "new2"},
 	}
-	for i, e := range stamped {
-		rb.entries[i] = e
-	}
+	copy(rb.entries, stamped)
 	rb.size = len(stamped)
 	rb.head = len(stamped)
 

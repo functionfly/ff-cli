@@ -66,7 +66,7 @@ func TestTrustRevokeEndpoint(t *testing.T) {
 	t.Setenv("FF_TOKEN", "x")
 
 	// Use the API client directly to ensure wiring works end-to-end.
-	c := NewAPIClientWithToken("x")
+	c := mustTestAPIClient(t, "x")
 	c.BaseURL = srv.URL
 	req := TrustRevokeRequest{
 		FunctionID:    "fn-1",

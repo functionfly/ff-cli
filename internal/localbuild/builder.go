@@ -100,7 +100,7 @@ func BuildPackage(pkgDir string, config *BuildConfig) (*BuildResult, error) {
 	case "node22":
 		payload, err = buildNodeSource(config.Context, sourceDir, fnManifest, config.Logger)
 	default:
-		return nil, &LocalBuildError{
+		return nil, &Error{
 			Code:    "unsupported_runtime",
 			Message: fmt.Sprintf("runtime %q is not supported for local build", fnManifest.Runtime),
 			Fix:     "Supported runtimes: python-light, node22-typescript, bun, deno",
@@ -118,14 +118,14 @@ func BuildPackage(pkgDir string, config *BuildConfig) (*BuildResult, error) {
 		outDir = filepath.Join(pkgDir, "dist")
 	}
 	if err := os.MkdirAll(outDir, 0755); err != nil {
-		return nil, &LocalBuildError{Code: "output_unwritable", Message: fmt.Sprintf("cannot create output directory %s", outDir), Cause: err}
+		return nil, &Error{Code: "output_unwritable", Message: fmt.Sprintf("cannot create output directory %s", outDir), Cause: err}
 	}
 
 	outPath := filepath.Join(outDir, fnManifest.Name+".fn")
 
 	if !config.Force {
 		if _, err := os.Stat(outPath); err == nil {
-			return nil, &LocalBuildError{Code: "output_exists", Message: fmt.Sprintf("refusing to overwrite %s (use --force)", outPath)}
+			return nil, &Error{Code: "output_exists", Message: fmt.Sprintf("refusing to overwrite %s (use --force)", outPath)}
 		}
 	}
 
@@ -147,7 +147,7 @@ func BuildPackage(pkgDir string, config *BuildConfig) (*BuildResult, error) {
 	}
 
 	if err := os.WriteFile(outPath, artifact, 0600); err != nil {
-		return nil, &LocalBuildError{Code: "write_failed", Message: fmt.Sprintf("failed to write %s", outPath), Cause: err}
+		return nil, &Error{Code: "write_failed", Message: fmt.Sprintf("failed to write %s", outPath), Cause: err}
 	}
 
 	config.Logger.Infof("built %s (%s) -> %s", fnManifest.Name, fnManifest.Runtime, outPath)
@@ -231,7 +231,7 @@ func buildFnContainer(m *manifest.FnManifest, source []byte) ([]byte, error) {
 
 	data, err := fnenc.Encode(&fnenc.File{Header: h, Payload: p})
 	if err != nil {
-		return nil, &LocalBuildError{
+		return nil, &Error{
 			Code:    "encode_failed",
 			Message: fmt.Sprintf("failed to encode %s container: %v", fnenc.Magic, err),
 			Fix:     "This is a bug in ff build; please report it with your manifest.yaml",
@@ -248,7 +248,7 @@ func buildPythonSource(sourceDir string, m *manifest.FnManifest) ([]byte, error)
 
 	mainPath := filepath.Join(sourceDir, entryFile)
 	if _, err := os.Stat(mainPath); err != nil {
-		return nil, &LocalBuildError{
+		return nil, &Error{
 			Code:    "entrypoint_missing",
 			Message: fmt.Sprintf("%s not found in %s", entryFile, sourceDir),
 			Fix:     fmt.Sprintf("Create %s with a handler function", entryFile),
@@ -266,7 +266,7 @@ func buildTypeScriptSource(ctx context.Context, sourceDir string, m *manifest.Fn
 
 	mainPath := filepath.Join(sourceDir, entryFile)
 	if _, err := os.Stat(mainPath); err != nil {
-		return nil, &LocalBuildError{
+		return nil, &Error{
 			Code:    "entrypoint_missing",
 			Message: fmt.Sprintf("%s not found in %s", entryFile, sourceDir),
 			Fix:     fmt.Sprintf("Create %s with a handler function", entryFile),
@@ -304,7 +304,7 @@ func buildTypeScriptSource(ctx context.Context, sourceDir string, m *manifest.Fn
 		return output, nil
 	}
 
-	return nil, &LocalBuildError{
+	return nil, &Error{
 		Code:    "build_failed",
 		Message: "all bundlers failed",
 		Cause:   lastErr,
@@ -320,7 +320,7 @@ func buildBunSource(ctx context.Context, sourceDir string, m *manifest.FnManifes
 
 	mainPath := filepath.Join(sourceDir, entryFile)
 	if _, err := os.Stat(mainPath); err != nil {
-		return nil, &LocalBuildError{
+		return nil, &Error{
 			Code:    "entrypoint_missing",
 			Message: fmt.Sprintf("%s not found in %s", entryFile, sourceDir),
 			Fix:     fmt.Sprintf("Create %s with a handler function", entryFile),
@@ -349,7 +349,7 @@ func buildDenoSource(sourceDir string, m *manifest.FnManifest) ([]byte, error) {
 
 	mainPath := filepath.Join(sourceDir, entryFile)
 	if _, err := os.Stat(mainPath); err != nil {
-		return nil, &LocalBuildError{
+		return nil, &Error{
 			Code:    "entrypoint_missing",
 			Message: fmt.Sprintf("%s not found in %s", entryFile, sourceDir),
 			Fix:     fmt.Sprintf("Create %s with a handler function", entryFile),

@@ -16,8 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/functionfly/ff-cli/internal/localbuild/fnenc"
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/localbuild/fnenc"
 )
 
 // canonicalJSON encodes v as JSON with object keys sorted and no insignificant

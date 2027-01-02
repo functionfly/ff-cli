@@ -45,7 +45,9 @@ Example:
 }
 
 func runFlowCreate(name string) error {
-	os.MkdirAll("flows", 0750)
+	if err := os.MkdirAll("flows", 0750); err != nil {
+		return fmt.Errorf("create flows directory: %w", err)
+	}
 
 	flowPath := filepath.Join("flows", name+".flow")
 

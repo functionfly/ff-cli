@@ -6,9 +6,10 @@ import (
 	"path/filepath"
 	goRuntime "runtime"
 
+	"github.com/spf13/cobra"
+
 	"github.com/functionfly/ff-cli/internal/devserver"
 	"github.com/functionfly/ff-cli/internal/devserver/runtime"
-	"github.com/spf13/cobra"
 )
 
 func NewDevResetCmd() *cobra.Command {
