@@ -282,7 +282,7 @@ func downloadPinnedFile(ctx context.Context, url, dest, expectedSHA256 string) e
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("%s returned HTTP %d", url, resp.StatusCode)
 	}
-	f, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	f, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700) // #nosec G302 -- temporary cosign verifier binary must be executable
 	if err != nil {
 		return fmt.Errorf("could not create pinned verifier: %w", err)
 	}
