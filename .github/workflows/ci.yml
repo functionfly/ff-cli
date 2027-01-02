@@ -33,6 +33,11 @@ permissions:
 # This repository is public, so fork pull requests must never reach the
 # self-hosted runners: `if` on every job skips them. Same-repository pull
 # requests (branches in this repository) still run.
+#
+# setup-go's actions/cache layer is disabled (cache: false): the self-hosted
+# runners are persistent machines whose Go module and build caches already
+# live on local disk, while the cache action re-archives the 8+ GB module
+# cache (200k+ files) after every cold run and restores it from GitHub.
 jobs:
   lint:
     name: Lint
@@ -44,7 +49,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       # go install writes to $(go env GOPATH)/bin, which is not on PATH on
       # the self-hosted runner service.
@@ -63,7 +68,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       - name: Run govulncheck
         run: |
@@ -120,7 +125,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       - name: Run tests (linux)
         if: matrix.os == 'linux'
@@ -151,7 +156,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -174,7 +179,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       # The platform route table is checked in as a snapshot, so this gate
       # runs without a credential. The script reports the CLI paths that do
@@ -198,7 +203,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       # The .ffbin / .ffsec wire format is a contract with the orchestrator.
       # The CLI vendors the orchestrator's securitymanifest package (the
@@ -225,7 +230,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6

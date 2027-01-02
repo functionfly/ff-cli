@@ -18,6 +18,10 @@ env:
 # self-hosted, linux, ff-cli): GitHub-hosted runners are unavailable while
 # the account is billing-locked. The workflow only triggers on trusted tag
 # pushes, so no untrusted pull request code reaches the runner.
+#
+# setup-go uses cache: false: the self-hosted runner keeps the Go module and
+# build caches on local disk, so the cache action would only archive and
+# upload the multi-GB module cache on every cold run.
 jobs:
   test:
     name: Pre-release Tests
@@ -30,7 +34,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       - name: Run tests
         run: go test -race -timeout 600s ./...
@@ -59,7 +63,7 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '1.26.x'
-          cache: true
+          cache: false
 
       # cosign signs the checksum file. It is installed here rather than
       # being assumed present on the runner image, and it is pinned to a
