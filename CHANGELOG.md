@@ -18,6 +18,11 @@ ISO format; categories match the in-process `Changelog` entries shown by
   identify it and the README license badge rendered "not identifiable by
   github". The canonical Apache-2.0 text is restored; the license badge and
   GitHub's license sidebar now resolve to Apache-2.0.
+- **`ff health --watch` reported a cancelled poll as unhealthy.** If the
+  context was cancelled while a stats request was in flight, the failed poll
+  overwrote the previous healthy verdict and the watch exited non-zero. The
+  watch now reports the last completed check, so Ctrl+C exits with the real
+  status.
 
 ## v1.2.0 — 2027-01-02
 
