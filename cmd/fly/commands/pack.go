@@ -394,11 +394,15 @@ func runUnpack(packPath, outputDir, verifyKeyPath string, listOnly bool) error {
 	// PASS TWO: write the entries out. The signature is already known to
 	// be good (or was not requested), so this step is safe to perform.
 	for _, e := range entries {
-		target := filepath.Join(absOut, e.name)
+		name := e.name
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("archive contains an unsafe path %q; refusing to extract", name)
+		}
+		target := filepath.Join(absOut, name)
 		if err := os.WriteFile(target, e.data, 0o600); err != nil {
 			return fmt.Errorf("failed to write %s: %w", target, err)
 		}
-		artifacts = append(artifacts, e.name)
+		artifacts = append(artifacts, name)
 	}
 
 	fmt.Printf("✓ Unpacked %s -> %s\n", filepath.Base(packPath), absOut)

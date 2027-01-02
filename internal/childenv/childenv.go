@@ -23,7 +23,7 @@ var filtered = map[string]bool{
 // removed, followed by any extra KEY=VALUE entries the caller appends.
 func Env(extra ...string) []string {
 	src := os.Environ()
-	env := make([]string, 0, len(src)+len(extra))
+	env := make([]string, 0, len(src))
 	for _, kv := range src {
 		name, _, ok := strings.Cut(kv, "=")
 		if !ok || filtered[strings.ToUpper(name)] {
