@@ -2,6 +2,7 @@ package commands
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,8 +15,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/functionfly/ff-cli/internal/version"
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/version"
 )
 
 // doOnce performs a single request attempt with the standard auth headers
@@ -370,7 +372,7 @@ func recordInstallCount(client *APIClient, base string) {
 	if err != nil {
 		return
 	}
-	req, err := http.NewRequest("POST", fullURL, bytes.NewReader([]byte(`{}`)))
+	req, err := http.NewRequestWithContext(context.Background(), "POST", fullURL, bytes.NewReader([]byte(`{}`)))
 	if err != nil {
 		return
 	}
@@ -448,7 +450,7 @@ a mismatch as recorded, never as a failed proof.`,
 			}
 
 			dir := filepath.Join(ffHomeDir(), "registry", ref.Scope, ref.Name, version)
-			if err := os.MkdirAll(dir, 0o755); err != nil {
+			if err := os.MkdirAll(dir, 0o750); err != nil {
 				return fmt.Errorf("could not create install dir: %w", err)
 			}
 
@@ -475,7 +477,7 @@ a mismatch as recorded, never as a failed proof.`,
 					return fmt.Errorf("could not fetch source (private or unavailable): %w", err)
 				}
 				sourceFile := "source"
-				if err := os.WriteFile(filepath.Join(dir, sourceFile), []byte(src.SourceCode), 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, sourceFile), []byte(src.SourceCode), 0o600); err != nil {
 					return fmt.Errorf("could not write source: %w", err)
 				}
 				sum := sha256.Sum256([]byte(src.SourceCode))
@@ -484,7 +486,7 @@ a mismatch as recorded, never as a failed proof.`,
 			}
 
 			if len(chosen.Manifest) > 0 {
-				if err := os.WriteFile(filepath.Join(dir, "manifest.json"), chosen.Manifest, 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "manifest.json"), chosen.Manifest, 0o600); err != nil {
 					return fmt.Errorf("could not write manifest: %w", err)
 				}
 			}
@@ -496,7 +498,7 @@ a mismatch as recorded, never as a failed proof.`,
 			if _, err := os.Stat(lockPath); err == nil && !force {
 				return fmt.Errorf("already installed at %s (use --force to reinstall)", dir)
 			}
-			if err := os.WriteFile(lockPath, lockBytes, 0o644); err != nil {
+			if err := os.WriteFile(lockPath, lockBytes, 0o600); err != nil {
 				return fmt.Errorf("could not write lockfile: %w", err)
 			}
 
@@ -577,7 +579,7 @@ pipeline with the checks that passed. Warnings never block; failures do.`,
 			if err != nil {
 				return err
 			}
-			req, err := http.NewRequest("POST", fullURL, bytes.NewReader(data))
+			req, err := http.NewRequestWithContext(context.Background(), "POST", fullURL, bytes.NewReader(data))
 			if err != nil {
 				return err
 			}

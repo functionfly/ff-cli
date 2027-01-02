@@ -1,6 +1,7 @@
 package bundler
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/manifest"
 )
 
@@ -140,7 +142,8 @@ func needsPipInstall(deps map[string]string) bool {
 // isPythonPackageInstalled checks if a Python package is installed
 func isPythonPackageInstalled(pkgName string) bool {
 	// Use pip show to check if package is installed
-	cmd := exec.Command("pip", "show", pkgName)
+	cmd := exec.CommandContext(context.Background(), "pip", "show", pkgName)
+	cmd.Env = childenv.Env()
 	cmd.Stdout = nil
 	cmd.Stderr = nil
 	err := cmd.Run()
@@ -187,7 +190,8 @@ func createRequirementsTxt(deps map[string]string) error {
 
 // runCommand executes a command and returns an error if it fails
 func runCommand(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
+	cmd := exec.CommandContext(context.Background(), name, args...)
+	cmd.Env = childenv.Env()
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("command failed: %s %s\nOutput: %s\nError: %v",
@@ -348,7 +352,7 @@ func isValidPackageName(name string) bool {
 	}
 
 	for _, c := range name {
-		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '@') {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' && c != '_' && c != '.' && c != '@' {
 			return false
 		}
 	}

@@ -7,9 +7,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/functionfly/ff-cli/internal/localbuild"
-	"github.com/spf13/cobra"
 )
 
 func NewBuildCmd() *cobra.Command {
@@ -126,7 +128,7 @@ func runBuild(sourceDir, outputDir, signKeyPath string, force, dryRun, asJSON bo
 	if out == "" {
 		out = "./out"
 	}
-	if err := os.MkdirAll(out, 0o755); err != nil {
+	if err := os.MkdirAll(out, 0o750); err != nil {
 		return fmt.Errorf("cannot create output directory %s: %w", out, err)
 	}
 
@@ -221,7 +223,7 @@ func TarFnDirectory(dir string) ([]byte, error) {
 		}
 
 		if !info.IsDir() {
-			data, err := os.ReadFile(path)
+			data, err := os.ReadFile(path) // #nosec G122 -- walk over a local source tree; entries are read inside the same tree
 			if err != nil {
 				return err
 			}
@@ -241,8 +243,13 @@ func TarFnDirectory(dir string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// maxUntarEntryBytes caps a single extracted archive member so a crafted
+// tar stream cannot expand without bound on disk.
+const maxUntarEntryBytes = 512 << 20 // 512 MiB
+
 func UntarToDir(tarData []byte, destDir string) error {
 	tr := tar.NewReader(bytes.NewReader(tarData))
+	cleanDest := filepath.Clean(destDir)
 	for {
 		header, err := tr.Next()
 		if err == io.EOF {
@@ -252,15 +259,23 @@ func UntarToDir(tarData []byte, destDir string) error {
 			return err
 		}
 
-		target := filepath.Join(destDir, header.Name)
+		name := filepath.FromSlash(header.Name)
+		if !filepath.IsLocal(name) {
+			return fmt.Errorf("archive contains an unsafe path %q; refusing to extract", header.Name)
+		}
+		target := filepath.Join(cleanDest, name)
+		rel, err := filepath.Rel(cleanDest, target)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+			return fmt.Errorf("archive contains an unsafe path %q; refusing to extract", header.Name)
+		}
 		if header.FileInfo().IsDir() {
-			if err := os.MkdirAll(target, 0755); err != nil {
+			if err := os.MkdirAll(target, 0o750); err != nil {
 				return err
 			}
 			continue
 		}
 
-		if err := os.MkdirAll(filepath.Dir(target), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(target), 0o750); err != nil {
 			return err
 		}
 
@@ -268,11 +283,13 @@ func UntarToDir(tarData []byte, destDir string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := io.Copy(outFile, tr); err != nil {
-			outFile.Close()
+		if _, err := io.Copy(outFile, io.LimitReader(tr, maxUntarEntryBytes)); err != nil {
+			_ = outFile.Close()
 			return err
 		}
-		outFile.Close()
+		if err := outFile.Close(); err != nil {
+			return err
+		}
 	}
 	return nil
 }

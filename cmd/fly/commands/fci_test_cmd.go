@@ -1,12 +1,15 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 func NewFCITestCmd() *cobra.Command {
@@ -36,7 +39,8 @@ func runFCITest(dir string) error {
 	}
 
 	if hasPackageScript("test") {
-		npm := exec.Command("npm", "test", "--silent")
+		npm := exec.CommandContext(context.Background(), "npm", "test", "--silent")
+		npm.Env = childenv.Env()
 		npm.Dir = "."
 		npm.Stdout = os.Stdout
 		npm.Stderr = os.Stderr
@@ -62,7 +66,8 @@ func runFCITest(dir string) error {
 	}
 
 	args := append([]string{"--test"}, files...)
-	node := exec.Command("node", args...)
+	node := exec.CommandContext(context.Background(), "node", args...)
+	node.Env = childenv.Env()
 	node.Stdout = os.Stdout
 	node.Stderr = os.Stderr
 	node.Stdin = os.Stdin

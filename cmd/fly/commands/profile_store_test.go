@@ -213,8 +213,15 @@ func TestProfileStore_ApplyProfileToCredentials(t *testing.T) {
 	if got := os.Getenv("FF_API_URL"); got != "https://api.staging.functionfly.com" {
 		t.Errorf("FF_API_URL = %q, want staging URL", got)
 	}
-	if got := os.Getenv("FF_TOKEN"); got != "ff_staging_token" {
-		t.Errorf("FF_TOKEN = %q, want staging token", got)
+	if got := os.Getenv("FF_TOKEN"); got != "" {
+		t.Errorf("FF_TOKEN = %q, want empty (profile token must not be exported)", got)
+	}
+	creds, err := LoadCredentials()
+	if err != nil {
+		t.Fatalf("LoadCredentials: %v", err)
+	}
+	if creds.Token != "ff_staging_token" {
+		t.Errorf("resolved token = %q, want ff_staging_token", creds.Token)
 	}
 }
 

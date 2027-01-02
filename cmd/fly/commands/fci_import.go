@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -160,7 +161,11 @@ func runFCIImportOpenAPI(source, outputDir string, dryRun bool, runtime, baseURL
 func loadOpenAPIDoc(source string) (*openAPIDoc, error) {
 	var data []byte
 	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
-		resp, err := http.Get(source)
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, source, nil)
+		if err != nil {
+			return nil, fmt.Errorf("fetch spec: %w", err)
+		}
+		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			return nil, fmt.Errorf("fetch spec: %w", err)
 		}

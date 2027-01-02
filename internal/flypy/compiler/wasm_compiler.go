@@ -15,6 +15,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/flypy/backend"
 	"github.com/functionfly/ff-cli/internal/flypy/ir"
 	"github.com/functionfly/ff-cli/internal/flypy/parser"
@@ -173,7 +174,7 @@ func compileWithCargoWASI(ctx context.Context, tempDir string, target string, lo
 	}
 	cmd := exec.CommandContext(ctx, cargoPath, "build", "--release", "--target", target, "--message-format=short")
 	cmd.Dir = tempDir
-	cmd.Env = append(os.Environ(), "RUSTFLAGS=-C target-feature=-crt-static", "CARGO_TERM_COLOR=never")
+	cmd.Env = childenv.Env("RUSTFLAGS=-C target-feature=-crt-static", "CARGO_TERM_COLOR=never")
 	cmd.Stdin = nil
 
 	output, err := cmd.CombinedOutput()
@@ -190,7 +191,7 @@ func compileWithCargoWASI(ctx context.Context, tempDir string, target string, lo
 	if _, err := os.Stat(wasmPath); os.IsNotExist(err) {
 		wasmPath = filepath.Join(tempDir, "target", target, "release", "deps", "flypy_function.wasm")
 		if _, err := os.Stat(wasmPath); os.IsNotExist(err) {
-			return nil, output, fmt.Errorf("Wasm file not found after WASI build")
+			return nil, output, fmt.Errorf("wasm file not found after WASI build")
 		}
 	}
 
@@ -212,7 +213,7 @@ func compileWithCargo(ctx context.Context, tempDir string, target string, log *l
 
 	cmd.Dir = tempDir
 	cmd.Stdin = nil
-	cmd.Env = append(os.Environ(), "CARGO_TERM_COLOR=never")
+	cmd.Env = childenv.Env("CARGO_TERM_COLOR=never")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		debugLog(log, "cargo build (standard) failed", output)
@@ -225,7 +226,7 @@ func compileWithCargo(ctx context.Context, tempDir string, target string, log *l
 
 	wasmPath := filepath.Join(tempDir, "target", target, "release", "flypy_function.wasm")
 	if _, err := os.Stat(wasmPath); os.IsNotExist(err) {
-		return nil, output, fmt.Errorf("Wasm file not found after standard build")
+		return nil, output, fmt.Errorf("wasm file not found after standard build")
 	}
 
 	bytes, err := os.ReadFile(wasmPath)
@@ -248,7 +249,7 @@ func debugLog(log *logrus.Logger, msg string, output []byte) {
 // ValidateWasm checks if the given bytes represent a valid Wasm module
 func ValidateWasm(wasm []byte) error {
 	if len(wasm) < 8 {
-		return fmt.Errorf("Wasm module too short")
+		return fmt.Errorf("wasm module too short")
 	}
 
 	magic := []byte{0x00, 0x61, 0x73, 0x6d}
@@ -446,7 +447,8 @@ func CheckWasmPack() (bool, error) {
 	if err != nil {
 		return false, nil
 	}
-	cmd := exec.Command(path, "--version")
+	cmd := exec.CommandContext(context.Background(), path, "--version")
+	cmd.Env = childenv.Env()
 	cmd.Stdin = nil
 	if err := cmd.Run(); err != nil {
 		return false, nil
@@ -460,7 +462,8 @@ func CheckCargo() (bool, error) {
 	if err != nil {
 		return false, nil
 	}
-	cmd := exec.Command(path, "--version")
+	cmd := exec.CommandContext(context.Background(), path, "--version")
+	cmd.Env = childenv.Env()
 	cmd.Stdin = nil
 	if err := cmd.Run(); err != nil {
 		return false, nil
@@ -474,7 +477,8 @@ func CheckRustTarget(target string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	cmd := exec.Command(path, "target", "list", "--installed")
+	cmd := exec.CommandContext(context.Background(), path, "target", "list", "--installed")
+	cmd.Env = childenv.Env()
 	cmd.Stdin = nil
 	output, err := cmd.Output()
 	if err != nil {
@@ -490,7 +494,8 @@ func InstallWasmTarget() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(path, "target", "add", "wasm32-unknown-unknown")
+	cmd := exec.CommandContext(context.Background(), path, "target", "add", "wasm32-unknown-unknown")
+	cmd.Env = childenv.Env()
 	cmd.Stdin = nil
 	return cmd.Run()
 }

@@ -100,7 +100,7 @@ func GenerateFunctionBody(fn *ir.Function) string {
 
 	// Generate hoisted parameter declarations inside the function
 	for _, varName := range hoistedParams {
-		body.WriteString(fmt.Sprintf("    let mut %s = input.%s.clone();\n", varName, varName))
+		fmt.Fprintf(&body, "    let mut %s = input.%s.clone();\n", varName, varName)
 	}
 
 	for _, op := range fn.Body {
@@ -314,13 +314,13 @@ func (ctx *CodegenContext) generateIfStatement(op ir.Operation, indent int) stri
 			// JSON variables can be safely initialized as Value::Null
 			if elseHasReturn {
 				// Don't initialize - the variable is guaranteed to be assigned before use
-				result.WriteString(fmt.Sprintf("%slet mut %s;\n", indentStr, varName))
+				fmt.Fprintf(&result, "%slet mut %s;\n", indentStr, varName)
 			} else {
-				result.WriteString(fmt.Sprintf("%slet mut %s = serde_json::Value::Null;\n", indentStr, varName))
+				fmt.Fprintf(&result, "%slet mut %s = serde_json::Value::Null;\n", indentStr, varName)
 			}
 		} else {
 			// Concrete type variables - declare without initialization since they're assigned in both branches
-			result.WriteString(fmt.Sprintf("%slet mut %s;\n", indentStr, varName))
+			fmt.Fprintf(&result, "%slet mut %s;\n", indentStr, varName)
 		}
 		// Mark this variable as declared so subsequent assignments use = instead of let
 		ctx.declaredVariables[varName] = true
@@ -328,7 +328,7 @@ func (ctx *CodegenContext) generateIfStatement(op ir.Operation, indent int) stri
 
 	// Generate if condition
 	condStr := ctx.generateValue(op.Condition)
-	result.WriteString(fmt.Sprintf("%sif %s {\n", indentStr, condStr))
+	fmt.Fprintf(&result, "%sif %s {\n", indentStr, condStr)
 
 	// Generate if body (with hoisted variable assignment instead of declaration)
 	for _, bodyOp := range op.Body {
@@ -337,13 +337,13 @@ func (ctx *CodegenContext) generateIfStatement(op ir.Operation, indent int) stri
 
 	// Generate else if present
 	if op.HasElse && len(op.ElseBody) > 0 {
-		result.WriteString(fmt.Sprintf("%s} else {\n", indentStr))
+		fmt.Fprintf(&result, "%s} else {\n", indentStr)
 		for _, elseOp := range op.ElseBody {
 			result.WriteString(ctx.generateOperationWithIndentHoisted(elseOp, indent+1, hoistedVars))
 		}
 	}
 
-	result.WriteString(fmt.Sprintf("%s}\n", indentStr))
+	fmt.Fprintf(&result, "%s}\n", indentStr)
 	return result.String()
 }
 
@@ -657,7 +657,7 @@ func (ctx *CodegenContext) generateIfStatementHoisted(op ir.Operation, indent in
 
 	// Generate if condition
 	condStr := ctx.generateValue(op.Condition)
-	result.WriteString(fmt.Sprintf("%sif %s {\n", indentStr, condStr))
+	fmt.Fprintf(&result, "%sif %s {\n", indentStr, condStr)
 
 	// Generate if body (with hoisted variable assignment instead of declaration)
 	for _, bodyOp := range op.Body {
@@ -666,13 +666,13 @@ func (ctx *CodegenContext) generateIfStatementHoisted(op ir.Operation, indent in
 
 	// Generate else if present
 	if op.HasElse && len(op.ElseBody) > 0 {
-		result.WriteString(fmt.Sprintf("%s} else {\n", indentStr))
+		fmt.Fprintf(&result, "%s} else {\n", indentStr)
 		for _, elseOp := range op.ElseBody {
 			result.WriteString(ctx.generateOperationWithIndentHoisted(elseOp, indent+1, parentHoistedVars))
 		}
 	}
 
-	result.WriteString(fmt.Sprintf("%s}\n", indentStr))
+	fmt.Fprintf(&result, "%s}\n", indentStr)
 	return result.String()
 }
 
@@ -723,14 +723,14 @@ func (ctx *CodegenContext) generateForLoop(op ir.Operation, indent int) string {
 	if isJsonValueVariable(iterStr) {
 		iterStr = fmt.Sprintf("%s.as_array().unwrap_or(&vec![]).iter()", iterStr)
 	}
-	result.WriteString(fmt.Sprintf("%sfor %s in %s {\n", indentStr, targetStr, iterStr))
+	fmt.Fprintf(&result, "%sfor %s in %s {\n", indentStr, targetStr, iterStr)
 
 	// Generate for body
 	for _, bodyOp := range op.Body {
 		result.WriteString(ctx.generateOperationWithIndent(bodyOp, indent+1))
 	}
 
-	result.WriteString(fmt.Sprintf("%s}\n", indentStr))
+	fmt.Fprintf(&result, "%s}\n", indentStr)
 	return result.String()
 }
 
@@ -741,14 +741,14 @@ func (ctx *CodegenContext) generateWhileLoop(op ir.Operation, indent int) string
 
 	// Generate while loop header
 	condStr := ctx.generateValue(op.Condition)
-	result.WriteString(fmt.Sprintf("%swhile %s {\n", indentStr, condStr))
+	fmt.Fprintf(&result, "%swhile %s {\n", indentStr, condStr)
 
 	// Generate while body
 	for _, bodyOp := range op.Body {
 		result.WriteString(ctx.generateOperationWithIndent(bodyOp, indent+1))
 	}
 
-	result.WriteString(fmt.Sprintf("%s}\n", indentStr))
+	fmt.Fprintf(&result, "%s}\n", indentStr)
 	return result.String()
 }
 
@@ -773,7 +773,7 @@ func (ctx *CodegenContext) generateTryBlock(op ir.Operation, indent int) string 
 
 	// For deterministic WASM code, generate try body inline
 	// Exception handling is done at the operation level with Result/Option
-	result.WriteString(fmt.Sprintf("%s// try block (exceptions handled at operation level)\n", indentStr))
+	fmt.Fprintf(&result, "%s// try block (exceptions handled at operation level)\n", indentStr)
 
 	// Generate try body, but handle continue/break specially
 	bodyOps := op.Body
@@ -805,7 +805,7 @@ func (ctx *CodegenContext) generateTryBlock(op ir.Operation, indent int) string 
 
 	// Generate finally block
 	if len(op.FinallyBody) > 0 {
-		result.WriteString(fmt.Sprintf("%s// finally\n", indentStr))
+		fmt.Fprintf(&result, "%s// finally\n", indentStr)
 		for _, fOp := range op.FinallyBody {
 			result.WriteString(ctx.generateOperationWithIndent(fOp, indent))
 		}

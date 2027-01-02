@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/functionfly/ff-cli/internal/localbuild/fnenc"
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/localbuild/fnenc"
 )
 
 func NewMigrateCmd() *cobra.Command {

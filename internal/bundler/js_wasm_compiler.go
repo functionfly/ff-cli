@@ -3,6 +3,7 @@ package bundler
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/manifest"
 )
 
@@ -49,8 +51,12 @@ func validateJSSource(sourceCode []byte, config *JavyCompilationConfig) error {
 	}
 
 	// Check source size
-	if uint32(len(sourceCode)) > config.MaxSourceSize {
-		return fmt.Errorf("source code size %d exceeds maximum %d bytes", len(sourceCode), config.MaxSourceSize)
+	sourceSize := len(sourceCode)
+	if sourceSize < 0 || sourceSize > math.MaxUint32 {
+		return fmt.Errorf("source code size %d exceeds maximum %d bytes", sourceSize, config.MaxSourceSize)
+	}
+	if uint32(sourceSize) > config.MaxSourceSize {
+		return fmt.Errorf("source code size %d exceeds maximum %d bytes", sourceSize, config.MaxSourceSize)
 	}
 
 	source := string(sourceCode)
@@ -193,7 +199,8 @@ func compileJSToWasm(entryFile string, manifest *manifest.Manifest) ([]byte, err
 
 	// Set working directory to the source file directory for relative imports
 	workDir := filepath.Dir(entryFile)
-	cmd := exec.Command("javy", args...)
+	cmd := exec.CommandContext(context.Background(), "javy", args...)
+	cmd.Env = childenv.Env()
 	cmd.Dir = workDir
 
 	// Execute compilation
@@ -349,7 +356,8 @@ func compileJSToWasmWithContext(ctx context.Context, entryFile string, manifest 
 
 		// Set working directory to the source file directory for relative imports
 		workDir := filepath.Dir(entryFile)
-		cmd := exec.Command("javy", args...)
+		cmd := exec.CommandContext(ctx, "javy", args...)
+		cmd.Env = childenv.Env()
 		cmd.Dir = workDir
 
 		// Execute compilation

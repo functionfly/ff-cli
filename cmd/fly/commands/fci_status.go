@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,8 +39,12 @@ type implantStatus struct {
 }
 
 func runFCIStatus() error {
-	endpoint := strings.TrimRight(APIURL(), "/") + "/v1/capabilities/installed"
-	req, err := http.NewRequest("GET", endpoint, nil)
+	base, err := apiBaseURL()
+	if err != nil {
+		return err
+	}
+	endpoint := strings.TrimRight(base, "/") + "/v1/capabilities/installed"
+	req, err := http.NewRequestWithContext(context.Background(), "GET", endpoint, nil)
 	if err != nil {
 		return err
 	}

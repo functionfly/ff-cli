@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 // MaxSourceSize is the maximum allowed Python source code size in bytes (512 KB).
@@ -117,7 +119,7 @@ print(json.dumps(encoder.default(tree)))
 	// json, sys), so this prevents an attacker who can write to a
 	// directory in PATH from substituting a malicious python3 helper.
 	safeEnv := make([]string, 0, len(os.Environ()))
-	for _, kv := range os.Environ() {
+	for _, kv := range childenv.Env() {
 		if strings.HasPrefix(kv, "PATH=") {
 			continue
 		}
@@ -130,7 +132,7 @@ print(json.dumps(encoder.default(tree)))
 			// Do not echo Python's stderr to the API caller: it
 			// can contain attacker-controlled source. Log it
 			// server-side instead.
-			return nil, fmt.Errorf("Python parse error (exit %d)", exitErr.ExitCode())
+			return nil, fmt.Errorf("python parse error (exit %d)", exitErr.ExitCode())
 		}
 		return nil, fmt.Errorf("failed to run Python parser: %w", err)
 	}

@@ -9,7 +9,7 @@ import (
 
 func TestLocalBuildErrorWithCause(t *testing.T) {
 	cause := os.ErrPermission
-	e := &LocalBuildError{Code: "build_failed", Message: "compile error", Cause: cause, Fix: "check source"}
+	e := &Error{Code: "build_failed", Message: "compile error", Cause: cause, Fix: "check source"}
 
 	want := "build_failed: compile error: permission denied"
 	if got := e.Error(); got != want {
@@ -21,7 +21,7 @@ func TestLocalBuildErrorWithCause(t *testing.T) {
 }
 
 func TestLocalBuildErrorWithoutCause(t *testing.T) {
-	e := &LocalBuildError{Code: "no_entry", Message: "entry file missing", Fix: "add index.js"}
+	e := &Error{Code: "no_entry", Message: "entry file missing", Fix: "add index.js"}
 	if got := e.Error(); got != "no_entry: entry file missing" {
 		t.Errorf("Error() = %q", got)
 	}

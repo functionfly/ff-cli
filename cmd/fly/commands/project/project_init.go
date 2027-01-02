@@ -100,7 +100,7 @@ func runProjectInit(force bool, projectName, runtime string) error {
 			formatAssetRefs("functions", functions),
 			formatAssetRefs("capabilities", capabilities))
 
-		return os.WriteFile(projPath, []byte(content), 0644)
+		return os.WriteFile(projPath, []byte(content), 0600)
 	})
 	if err != nil {
 		return err

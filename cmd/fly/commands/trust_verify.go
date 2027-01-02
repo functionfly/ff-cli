@@ -2,7 +2,6 @@ package commands
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -152,23 +151,6 @@ func truncateHash(hash string, maxLen int) string {
 func green(s string) string  { return "\033[32m" + s + "\033[0m" }
 func red(s string) string    { return "\033[31m" + s + "\033[0m" }
 func yellow(s string) string { return "\033[33m" + s + "\033[0m" }
-
-// resolveFunctionID resolves author/name to a function ID, or parses a direct UUID.
-func resolveFunctionID(client *APIClient, arg string) (string, error) {
-	if strings.Contains(arg, "/") {
-		author, name, err := resolveAuthorName([]string{arg})
-		if err != nil {
-			return "", err
-		}
-		fn, err := client.GetFunction(author, name)
-		if err != nil {
-			return "", fmt.Errorf("function not found: %w", err)
-		}
-		return fn.ID, nil
-	}
-	// Assume it's a function ID
-	return arg, nil
-}
 
 func runVerifySingleAttestation(attestationID string, asJSON bool) error {
 	client, err := NewAPIClient()

@@ -134,7 +134,7 @@ func SignFile(path string, privateKey []byte) error {
 			return fmt.Errorf("failed to encode signed binary: %w", err)
 		}
 
-		return os.WriteFile(path, signedData, 0644)
+		return os.WriteFile(path, signedData, 0600)
 	}
 
 	signature, err := Sign(data, privateKey)
@@ -143,7 +143,7 @@ func SignFile(path string, privateKey []byte) error {
 	}
 
 	signedPath := path + ".sig"
-	return os.WriteFile(signedPath, signature, 0644)
+	return os.WriteFile(signedPath, signature, 0600)
 }
 
 func VerifyFileSignature(path string, signaturePath string, publicKey ed25519.PublicKey) error {
@@ -287,7 +287,7 @@ func SavePublicKeyToPEM(path string, pub ed25519.PublicKey) error {
 		Bytes: data,
 	}
 
-	return os.WriteFile(path, pem.EncodeToMemory(block), 0644)
+	return os.WriteFile(path, pem.EncodeToMemory(block), 0600)
 }
 
 func canonicalizeManifestForSigning(sm *SecurityManifest) ([]byte, error) {

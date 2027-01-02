@@ -127,7 +127,7 @@ func TestWhoamiVerifyFailure(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Error(w, "forbidden", 403)
+		http.Error(w, "forbidden", http.StatusForbidden)
 	}))
 	defer srv.Close()
 	t.Setenv("FF_API_URL", srv.URL)

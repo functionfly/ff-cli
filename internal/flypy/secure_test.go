@@ -80,11 +80,11 @@ func TestRateLimitMiddleware(t *testing.T) {
 	defer close(r.stopCleanup)
 
 	// First request is allowed (the burst bucket has one token).
-	if !r.allow(httptest.NewRequest(http.MethodPost, "/", nil)) {
+	if !r.allow(httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", nil)) {
 		t.Fatal("first request should be allowed")
 	}
 	// Second request from the same IP is rejected.
-	if r.allow(httptest.NewRequest(http.MethodPost, "/", nil)) {
+	if r.allow(httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/", nil)) {
 		t.Fatal("second request should be rate-limited")
 	}
 }
@@ -107,14 +107,14 @@ func TestAuthMiddleware(t *testing.T) {
 
 	// No token -> 401
 	rr := httptest.NewRecorder()
-	handler(rr, httptest.NewRequest(http.MethodGet, "/", nil))
+	handler(rr, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil))
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("expected 401, got %d", rr.Code)
 	}
 
 	// Wrong token -> 401
 	rr = httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	req.Header.Set("Authorization", "Bearer wrong")
 	handler(rr, req)
 	if rr.Code != http.StatusUnauthorized {
@@ -123,7 +123,7 @@ func TestAuthMiddleware(t *testing.T) {
 
 	// Correct token -> 200
 	rr = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/", nil)
 	req.Header.Set("Authorization", "Bearer secret")
 	handler(rr, req)
 	if rr.Code != http.StatusOK {

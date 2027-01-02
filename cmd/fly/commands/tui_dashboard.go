@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -95,13 +96,10 @@ type dashboardData struct {
 	LoadedAt   time.Time
 
 	// New: command palette + system metrics.
-	commands   []commandEntry
-	activity   []activityEntry
-	memoryMB   int
-	goroutines int
-	goVersion  string
-	startedAt  time.Time
-	logMaxRows int
+	commands  []commandEntry
+	activity  []activityEntry
+	goVersion string
+	startedAt time.Time
 
 	// LiveFunctions are the user's actual deployments, overlaid on
 	// the static quick-launch palette when refresh (`r`) is pressed.
@@ -824,7 +822,7 @@ func logsView(m dashboardModel) string {
 		ts := tui.Dim(a.Time.Format("15:04:05"))
 		lvl := a.LevelStyle().Render(strings.ToUpper(fmt.Sprintf("%-4s", a.Level)))
 		msg := tui.Text(a.Message)
-		body.WriteString(fmt.Sprintf("  %s %s %s\n", ts, lvl, msg))
+		fmt.Fprintf(&body, "  %s %s %s\n", ts, lvl, msg)
 	}
 	body.WriteString(tui.Dim("└─ end feed ─"))
 	return tui.Panel(tui.PanelOpts{
@@ -1094,13 +1092,13 @@ func copyToClipboard(text string) error {
 	var cmd *exec.Cmd
 	switch {
 	case hasBinary("pbcopy"):
-		cmd = exec.Command("pbcopy")
+		cmd = exec.CommandContext(context.Background(), "pbcopy")
 	case hasBinary("xclip"):
-		cmd = exec.Command("xclip", "-selection", "clipboard")
+		cmd = exec.CommandContext(context.Background(), "xclip", "-selection", "clipboard")
 	case hasBinary("wl-copy"):
-		cmd = exec.Command("wl-copy")
+		cmd = exec.CommandContext(context.Background(), "wl-copy")
 	case hasBinary("clip"):
-		cmd = exec.Command("clip")
+		cmd = exec.CommandContext(context.Background(), "clip")
 	default:
 		return fmt.Errorf("no clipboard tool available")
 	}
@@ -1140,7 +1138,7 @@ func execHighlightedCmd(cmdLine string) tea.Cmd {
 	if err != nil {
 		return nil
 	}
-	c := exec.Command(self, args...)
+	c := exec.CommandContext(context.Background(), self, args...)
 	c.Stdin = os.Stdin
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr

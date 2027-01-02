@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -100,7 +101,7 @@ func (c *Client) doRequest(method, path string, body interface{}) (*http.Respons
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequest(method, fullURL, reqBody)
+	req, err := http.NewRequestWithContext(context.Background(), method, fullURL, reqBody)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -189,7 +190,7 @@ func insecureTransport() *http.Transport {
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second,
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // Intentional opt-in via WithInsecureTLS
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- intentional opt-in via WithInsecureTLS
 	}
 }
 

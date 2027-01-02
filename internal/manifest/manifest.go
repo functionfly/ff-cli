@@ -137,35 +137,35 @@ func generateJSONCWithComments(m *Manifest) string {
 	// name - required
 	sb.WriteString(`  // Function name: lowercase letters, numbers, and hyphens only
 `)
-	sb.WriteString(fmt.Sprintf(`  "name": "%s",
-`, m.Name))
+	fmt.Fprintf(&sb, `  "name": "%s",
+`, m.Name)
 
 	// version - required
 	sb.WriteString(`  // Semantic version (x.y.z)
 `)
-	sb.WriteString(fmt.Sprintf(`  "version": "%s",
-`, m.Version))
+	fmt.Fprintf(&sb, `  "version": "%s",
+`, m.Version)
 
 	// runtime - required
 	sb.WriteString(`  // Runtime: node18, node20, python3.11, deno, bun, rust, wasm, prism, go, c, kotlin, ruby, swift, microvm
 `)
-	sb.WriteString(fmt.Sprintf(`  "runtime": "%s",
-`, m.Runtime))
+	fmt.Fprintf(&sb, `  "runtime": "%s",
+`, m.Runtime)
 
 	// entry - optional
 	if m.Entry != "" {
 		sb.WriteString(`  // Entry file path (optional, auto-detected if not specified)
 `)
-		sb.WriteString(fmt.Sprintf(`  "entry": "%s",
-`, escapeString(m.Entry)))
+		fmt.Fprintf(&sb, `  "entry": "%s",
+`, escapeString(m.Entry))
 	}
 
 	// public
 	sb.WriteString(`  // Make function publicly accessible (default: true)
 `)
 	if m.Public != nil {
-		sb.WriteString(fmt.Sprintf(`  "public": %t,
-`, *m.Public))
+		fmt.Fprintf(&sb, `  "public": %t,
+`, *m.Public)
 	} else {
 		sb.WriteString(`  "public": true,
 `)
@@ -175,40 +175,40 @@ func generateJSONCWithComments(m *Manifest) string {
 	sb.WriteString(`  // Enable deterministic caching (default: false)
 `)
 	if m.Deterministic != nil {
-		sb.WriteString(fmt.Sprintf(`  "deterministic": %t,
-`, *m.Deterministic))
+		fmt.Fprintf(&sb, `  "deterministic": %t,
+`, *m.Deterministic)
 	}
 
 	// cache_ttl
 	sb.WriteString(`  // Cache TTL in seconds (default: 3600, max: 86400)
 `)
 	if m.CacheTTL != nil {
-		sb.WriteString(fmt.Sprintf(`  "cache_ttl": %d,
-`, *m.CacheTTL))
+		fmt.Fprintf(&sb, `  "cache_ttl": %d,
+`, *m.CacheTTL)
 	}
 
 	// timeout_ms
 	sb.WriteString(`  // Execution timeout in milliseconds (default: 5000, max: 30000)
 `)
 	if m.TimeoutMS != nil {
-		sb.WriteString(fmt.Sprintf(`  "timeout_ms": %d,
-`, *m.TimeoutMS))
+		fmt.Fprintf(&sb, `  "timeout_ms": %d,
+`, *m.TimeoutMS)
 	}
 
 	// memory_mb
 	sb.WriteString(`  // Memory allocation in MB: 128, 256, 512, 1024 (default: 128)
 `)
 	if m.MemoryMB != nil {
-		sb.WriteString(fmt.Sprintf(`  "memory_mb": %d,
-`, *m.MemoryMB))
+		fmt.Fprintf(&sb, `  "memory_mb": %d,
+`, *m.MemoryMB)
 	}
 
 	// description
 	if m.Description != "" {
 		sb.WriteString(`  // Human-readable description of the function
 `)
-		sb.WriteString(fmt.Sprintf(`  "description": "%s",
-`, escapeString(m.Description)))
+		fmt.Fprintf(&sb, `  "description": "%s",
+`, escapeString(m.Description))
 	}
 
 	// dependencies
@@ -235,28 +235,28 @@ func generateJSONCWithComments(m *Manifest) string {
 	if m.TypeCheck != nil {
 		sb.WriteString(`  // Enable/disable TypeScript type checking (default: true for TypeScript files)
 `)
-		sb.WriteString(fmt.Sprintf(`  "typeCheck": %t,\n`, *m.TypeCheck))
+		fmt.Fprintf(&sb, `  "typeCheck": %t,\n`, *m.TypeCheck)
 	}
 
 	// tsConfig - custom tsconfig path
 	if m.TSConfig != "" {
 		sb.WriteString(`  // Custom tsconfig.json path for type checking
 `)
-		sb.WriteString(fmt.Sprintf(`  "tsConfig": "%s",\n`, escapeString(m.TSConfig)))
+		fmt.Fprintf(&sb, `  "tsConfig": "%s",\n`, escapeString(m.TSConfig))
 	}
 
 	// strictMode - enforce strict TypeScript
 	if m.StrictMode != nil {
 		sb.WriteString(`  // Enforce strict TypeScript mode (default: false)
 `)
-		sb.WriteString(fmt.Sprintf(`  "strictMode": %t,\n`, *m.StrictMode))
+		fmt.Fprintf(&sb, `  "strictMode": %t,\n`, *m.StrictMode)
 	}
 
 	// skipTypeCheck - skip type checking entirely
 	if m.SkipTypeCheck != nil {
 		sb.WriteString(`  // Skip TypeScript type checking (for legacy code)
 `)
-		sb.WriteString(fmt.Sprintf(`  "skipTypeCheck": %t,\n`, *m.SkipTypeCheck))
+		fmt.Fprintf(&sb, `  "skipTypeCheck": %t,\n`, *m.SkipTypeCheck)
 	}
 
 	sb.WriteString("}\n")

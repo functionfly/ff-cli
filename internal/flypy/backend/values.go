@@ -487,7 +487,7 @@ func (ctx *CodegenContext) generateListComp(element string, generators []map[str
 	var builder strings.Builder
 
 	// Start with iterator
-	builder.WriteString(fmt.Sprintf("%s.iter()", iterator))
+	fmt.Fprintf(&builder, "%s.iter()", iterator)
 
 	// Add filter conditions
 	if len(conditions) > 0 {
@@ -495,14 +495,14 @@ func (ctx *CodegenContext) generateListComp(element string, generators []map[str
 			condStr := ctx.generateValue(cond)
 			// Replace target references in condition with closure parameter
 			condStr = strings.ReplaceAll(condStr, target, fmt.Sprintf("*%s", target))
-			builder.WriteString(fmt.Sprintf(".filter(|%s| %s)", target, condStr))
+			fmt.Fprintf(&builder, ".filter(|%s| %s)", target, condStr)
 		}
 	}
 
 	// Add map for element transformation
 	// Replace target references in element with closure parameter
 	elementExpr := strings.ReplaceAll(element, target, fmt.Sprintf("*%s", target))
-	builder.WriteString(fmt.Sprintf(".map(|%s| %s).collect::<Vec<_>>()", target, elementExpr))
+	fmt.Fprintf(&builder, ".map(|%s| %s).collect::<Vec<_>>()", target, elementExpr)
 
 	return builder.String()
 }

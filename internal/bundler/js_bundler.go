@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/manifest"
 )
 
@@ -48,14 +49,9 @@ func bundleJavaScript(manifest *manifest.Manifest, options *BundleOptions) ([]by
 	}
 
 	// Determine if we should skip type checking
-	skipTypeCheck := false
-	if options != nil && options.SkipTypeCheck {
-		skipTypeCheck = true
-	}
-	// Check manifest for skipTypeCheck
-	if manifest.SkipTypeCheck != nil && *manifest.SkipTypeCheck {
-		skipTypeCheck = true
-	}
+	// A skip is requested either via options or via the manifest.
+	skipTypeCheck := (options != nil && options.SkipTypeCheck) ||
+		(manifest.SkipTypeCheck != nil && *manifest.SkipTypeCheck)
 
 	// Perform type checking for TypeScript files (if enabled and not skipped)
 	if !skipTypeCheck && (strings.HasSuffix(entryFile, ".ts") || strings.HasSuffix(entryFile, ".tsx")) {
@@ -142,7 +138,8 @@ func bundleJavaScript(manifest *manifest.Manifest, options *BundleOptions) ([]by
 		args = append(args, "--loader:.jsx=jsx")
 	}
 
-	cmd := exec.Command("esbuild", args...)
+	cmd := exec.CommandContext(context.Background(), "esbuild", args...)
+	cmd.Env = childenv.Env()
 
 	// Execute compilation
 	output, err := cmd.CombinedOutput()
@@ -363,7 +360,8 @@ func InstallNpmPackages(functionDir string, deps map[string]string) error {
 	}
 
 	// Try npm install
-	cmd := exec.Command("npm", "install", "--production")
+	cmd := exec.CommandContext(context.Background(), "npm", "install", "--production")
+	cmd.Env = childenv.Env()
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		// Restore backup if exists
@@ -399,10 +397,11 @@ func typeCheckTypeScript(entryFile string, customTSConfig string, strictMode boo
 	// Run tsc --noEmit
 	var cmd *exec.Cmd
 	if _, err := exec.LookPath("tsc"); err == nil {
-		cmd = exec.Command("tsc", "--noEmit", "--project", tsconfig)
+		cmd = exec.CommandContext(context.Background(), "tsc", "--noEmit", "--project", tsconfig)
 	} else {
-		cmd = exec.Command("npx", "tsc", "--noEmit", "--project", tsconfig)
+		cmd = exec.CommandContext(context.Background(), "npx", "tsc", "--noEmit", "--project", tsconfig)
 	}
+	cmd.Env = childenv.Env()
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -436,10 +435,20 @@ func findOrCreateTsconfig(entryFile string, customTSConfig string, strictMode bo
 		dir = parent
 	}
 
-	// Create default tsconfig
+	// Create default tsconfig in a uniquely named temp file.
 	defaultConfig := createDefaultTsconfig(strictMode)
-	tempFile := filepath.Join(os.TempDir(), fmt.Sprintf("functionfly-tsconfig-%d.json", os.Getpid()))
-	if err := os.WriteFile(tempFile, []byte(defaultConfig), 0600); err != nil {
+	f, err := os.CreateTemp("", "functionfly-tsconfig-*.json")
+	if err != nil {
+		return "", err
+	}
+	tempFile := f.Name()
+	if _, err := f.WriteString(defaultConfig); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tempFile)
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tempFile)
 		return "", err
 	}
 

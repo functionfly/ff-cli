@@ -3,6 +3,7 @@ package commands
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -14,6 +15,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 var providerNames = []string{"stripe", "openai", "aws", "github", "discord", "generic"}
@@ -373,7 +376,7 @@ func newSecretsRollbackCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().IntVar(&version, "version", 0, "Target version to rollback to (required)")
-	cmd.MarkFlagRequired("version")
+	_ = cmd.MarkFlagRequired("version")
 	cmd.Flags().StringVar(&env, "env", "", "Environment (development|staging|production)")
 	return cmd
 }
@@ -959,10 +962,10 @@ exit 0
 
 	if install {
 		hookDir := ".git/hooks"
-		if err := os.MkdirAll(hookDir, 0755); err != nil {
+		if err := os.MkdirAll(hookDir, 0750); err != nil {
 			return fmt.Errorf("could not create hooks directory: %w", err)
 		}
-		if err := os.WriteFile(hookPath, []byte(hookContent), 0755); err != nil {
+		if err := os.WriteFile(hookPath, []byte(hookContent), 0700); err != nil { // #nosec G306 -- git hook script must be executable
 			return fmt.Errorf("could not write hook file: %w", err)
 		}
 		fmt.Println("✅ Pre-commit hook installed at .git/hooks/pre-commit")
@@ -1447,7 +1450,8 @@ func detectSecretsInDirectory(path string) []DetectedSecret {
 // in the current working directory; an empty PATH lookup or non-zero exit
 // is returned as an error.
 func runCommand(name string, args ...string) (string, error) {
-	c := exec.Command(name, args...)
+	c := exec.CommandContext(context.Background(), name, args...)
+	c.Env = childenv.Env()
 	c.Dir, _ = os.Getwd()
 	var buf bytes.Buffer
 	c.Stdout = &buf

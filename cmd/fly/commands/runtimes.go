@@ -43,7 +43,14 @@ The list is public: no login is required.`,
   ff runtimes --json
   ff runtimes --include-deprecated`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			client := NewAPIClientWithToken(os.Getenv("FF_TOKEN"))
+			token := ""
+			if creds, err := LoadCredentials(); err == nil && creds != nil {
+				token = creds.Token
+			}
+			client, err := NewAPIClientWithToken(token)
+			if err != nil {
+				return err
+			}
 			path := "/v1/registry/runtimes"
 			if includeDeprecated {
 				path += "?include_deprecated=true"

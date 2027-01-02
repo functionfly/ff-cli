@@ -1,12 +1,14 @@
 package bundler
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/manifest"
 )
 
@@ -30,7 +32,7 @@ func LinkPythonWasm(stubWasmPath, runtimeWasmPath, outputPath string) ([]byte, e
 	// --allow-undefined allows unresolved symbols (we'll provide them at runtime)
 	// --import-memory tells the linker we'll import memory
 	// --export-all exports all symbols from the stub
-	cmd := exec.Command("wasm-ld",
+	cmd := exec.CommandContext(context.Background(), "wasm-ld",
 		// Input files
 		stubWasmPath,
 		runtimeWasmPath,
@@ -51,6 +53,7 @@ func LinkPythonWasm(stubWasmPath, runtimeWasmPath, outputPath string) ([]byte, e
 		"--stack-first",
 		"-z", "stack-size=524288", // 512KB stack
 	)
+	cmd.Env = childenv.Env()
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
@@ -68,7 +71,8 @@ func LinkPythonWasm(stubWasmPath, runtimeWasmPath, outputPath string) ([]byte, e
 
 // isWasmLdAvailable checks if wasm-ld is available in the system
 func isWasmLdAvailable() bool {
-	cmd := exec.Command("wasm-ld", "--version")
+	cmd := exec.CommandContext(context.Background(), "wasm-ld", "--version")
+	cmd.Env = childenv.Env()
 	err := cmd.Run()
 	return err == nil
 }
@@ -276,14 +280,15 @@ func CreateLinkerStubWAT() string {
 func CreateLinkerStub() ([]byte, error) {
 	watContent := CreateLinkerStubWAT()
 
-	// Write to temp file
-	tempDir := os.TempDir()
-	watFile := filepath.Join(tempDir, fmt.Sprintf("linker-stub-%d.wat", os.Getpid()))
-	wasmFile := filepath.Join(tempDir, fmt.Sprintf("linker-stub-%d.wasm", os.Getpid()))
-
-	// Clean up
-	defer os.Remove(watFile)
-	defer os.Remove(wasmFile)
+	// Write to a private temp directory. A predictable name in the shared
+	// temp directory can be pre-created by another user.
+	tempDir, err := os.MkdirTemp("", "ff-linker-stub-*")
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+	watFile := filepath.Join(tempDir, "stub.wat")
+	wasmFile := filepath.Join(tempDir, "stub.wasm")
 
 	// Write WAT file
 	if err := os.WriteFile(watFile, []byte(watContent), 0600); err != nil {
@@ -291,7 +296,8 @@ func CreateLinkerStub() ([]byte, error) {
 	}
 
 	// Compile WAT to WASM
-	cmd := exec.Command("wat2wasm", watFile, "-o", wasmFile)
+	cmd := exec.CommandContext(context.Background(), "wat2wasm", watFile, "-o", wasmFile)
+	cmd.Env = childenv.Env()
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return nil, fmt.Errorf("wat2wasm failed: %v\nOutput: %s", err, string(output))
@@ -322,17 +328,19 @@ func LinkWithMicropython(userCode string, manifest *manifest.Manifest) ([]byte, 
 		return nil, fmt.Errorf("micropython runtime not found")
 	}
 
-	// Output path
-	outputPath := filepath.Join(os.TempDir(), fmt.Sprintf("linked-python-%d.wasm", os.Getpid()))
+	// Output path in a private temp directory
+	outDir, err := os.MkdirTemp("", "ff-python-link-*")
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(outDir)
+	outputPath := filepath.Join(outDir, "linked-python.wasm")
 
 	// Link
 	linkedWasm, err := LinkPythonWasm(stubWasmPath, runtimePath, outputPath)
 	if err != nil {
 		return nil, fmt.Errorf("linking failed: %v", err)
 	}
-
-	// Clean up output
-	defer os.Remove(outputPath)
 
 	return linkedWasm, nil
 }
@@ -344,9 +352,18 @@ func writeTempWasm(prefix string, generator func() ([]byte, error)) ([]byte, str
 		return nil, ""
 	}
 
-	tempDir := os.TempDir()
-	path := filepath.Join(tempDir, fmt.Sprintf("%s-%d.wasm", prefix, os.Getpid()))
-	if err := os.WriteFile(path, wasmBytes, 0600); err != nil {
+	f, err := os.CreateTemp("", prefix+"-*.wasm")
+	if err != nil {
+		return nil, ""
+	}
+	path := f.Name()
+	if _, err := f.Write(wasmBytes); err != nil {
+		_ = f.Close()
+		_ = os.Remove(path)
+		return nil, ""
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(path)
 		return nil, ""
 	}
 

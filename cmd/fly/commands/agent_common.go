@@ -3,6 +3,7 @@ package commands
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -96,7 +97,11 @@ func agentManifestValidationErrors(m *agentManifest) []string {
 }
 
 func newAgentRequest(method, path string, body interface{}) (*http.Request, error) {
-	url := strings.TrimRight(APIURL(), "/") + path
+	base, err := apiBaseURL()
+	if err != nil {
+		return nil, err
+	}
+	url := strings.TrimRight(base, "/") + path
 	var reader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -105,7 +110,7 @@ func newAgentRequest(method, path string, body interface{}) (*http.Request, erro
 		}
 		reader = bytes.NewReader(data)
 	}
-	req, err := http.NewRequest(method, url, reader)
+	req, err := http.NewRequestWithContext(context.Background(), method, url, reader)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +133,7 @@ func writeAgentError(w io.Writer, prefix string, resp *http.Response) {
 func agentScaffoldDirs(dir string) error {
 	for _, sub := range agentDirs() {
 		full := filepath.Join(dir, sub)
-		if err := os.MkdirAll(full, 0o755); err != nil {
+		if err := os.MkdirAll(full, 0o750); err != nil {
 			return fmt.Errorf("mkdir %s: %w", full, err)
 		}
 	}
@@ -165,18 +170,18 @@ func agentScaffoldManifest(dir string, name, owner, cronExpr string) error {
 		return err
 	}
 	manifestPath := filepath.Join(dir, "agent.fn")
-	if err := os.WriteFile(manifestPath, out, 0o644); err != nil {
+	if err := os.WriteFile(manifestPath, out, 0o600); err != nil {
 		return fmt.Errorf("write %s: %w", manifestPath, err)
 	}
 
 	promptsDir := filepath.Join(dir, "prompts")
 	if err := os.WriteFile(filepath.Join(promptsDir, "system.md"),
-		[]byte("# System Prompt\n\nYou are "+name+", a cloud agent.\n"), 0o644); err != nil {
+		[]byte("# System Prompt\n\nYou are "+name+", a cloud agent.\n"), 0o600); err != nil {
 		return err
 	}
 
 	if err := os.WriteFile(filepath.Join(dir, "README.md"),
-		[]byte("# "+name+"\n\nReplace this README with agent documentation.\n"), 0o644); err != nil {
+		[]byte("# "+name+"\n\nReplace this README with agent documentation.\n"), 0o600); err != nil {
 		return err
 	}
 
@@ -257,7 +262,7 @@ func writeAgentZipEntry(zw *zip.Writer, name string, data []byte) error {
 		Name:   name,
 		Method: zip.Deflate,
 	}
-	header.SetModTime(time.Now())
+	header.Modified = time.Now()
 	w, err := zw.CreateHeader(header)
 	if err != nil {
 		return err

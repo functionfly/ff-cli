@@ -5,26 +5,36 @@ on:
     tags:
       - "v*.*.*"
 
+# Default to read-only; the release job requests only the permissions it
+# needs (contents: write to publish the release, id-token: write for cosign
+# keyless signing).
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 
+# Runs on the repository's self-hosted Linux runner (labels:
+# self-hosted, linux, ff-cli): GitHub-hosted runners are unavailable while
+# the account is billing-locked. The workflow only triggers on trusted tag
+# pushes, so no untrusted pull request code reaches the runner.
+#
+# setup-go uses cache: false: the self-hosted runner keeps the Go module and
+# build caches on local disk, so the cache action would only archive and
+# upload the multi-GB module cache on every cold run.
 jobs:
   test:
     name: Pre-release Tests
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
 
       - name: Run tests
         run: go test -race -timeout 600s ./...
@@ -35,41 +45,86 @@ jobs:
   release:
     name: Release
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, ff-cli]
     # Keyless signing needs an OIDC token, which GitHub issues only to a
     # job whose id-token permission is granted. Without this the cosign
     # sign step cannot obtain an identity and the release fails.
     permissions:
       contents: write
-      packages: write
       # Required for keyless (OIDC) signing. The identity that is minted is
       # bound to THIS workflow in THIS repository, which is what the
       # installer and `ff self-update` pin when they verify.
       id-token: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
+
+      # Fail before building or publishing anything if a required secret is
+      # missing or lacks access. Without this the GitHub release would be
+      # created first and the Homebrew tap update would fail afterwards.
+      - name: Verify release configuration
+        env:
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_GITHUB_TOKEN" ]; then
+            echo "::error::HOMEBREW_TAP_GITHUB_TOKEN is not set"
+            exit 1
+          fi
+          perms=$(curl -fsSL \
+            -H "Authorization: Bearer $HOMEBREW_TAP_GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/functionfly/homebrew-tap | \
+            python3 -c 'import json,sys; d=json.load(sys.stdin); print("push" if d.get("permissions",{}).get("push") else "readonly")') || {
+            echo "::error::HOMEBREW_TAP_GITHUB_TOKEN cannot read functionfly/homebrew-tap"
+            exit 1
+          }
+          if [ "$perms" != "push" ]; then
+            echo "::error::HOMEBREW_TAP_GITHUB_TOKEN lacks push access to functionfly/homebrew-tap"
+            exit 1
+          fi
+          if [ -n "$MACOS_SIGN_P12" ]; then
+            for v in MACOS_SIGN_PASSWORD MACOS_NOTARY_KEY MACOS_NOTARY_KEY_ID MACOS_NOTARY_ISSUER_ID; do
+              if [ -z "${!v}" ]; then
+                echo "::error::$v must be set when MACOS_SIGN_P12 is set"
+                exit 1
+              fi
+            done
+          fi
+          echo "Release configuration OK"
 
       # cosign signs the checksum file. It is installed here rather than
       # being assumed present on the runner image, and it is pinned to a
       # release tag so the release job cannot be altered by a moving
       # upstream ref.
       - name: Install cosign
-        uses: sigstore/cosign-installer@v3.7.0
+        uses: sigstore/cosign-installer@dc72c7d5c4d10cd6bcb8cf6e3fd625a9e5e537da # v3.7.0
         with:
           cosign-release: 'v2.4.1'
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
-          version: '~> v2'
+          version: 'v2.20.7'
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          # Optional macOS Developer ID signing + notarization. When these
+          # secrets are unset, GoReleaser's macos notarize block is skipped
+          # (`enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'` in .goreleaser.yml).
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}

@@ -227,8 +227,8 @@ func (e *TypeErrorInfo) Error() string {
 	var sb strings.Builder
 	sb.WriteString(e.message + "\n")
 	for _, err := range e.errors {
-		sb.WriteString(fmt.Sprintf("%s:%d:%d: error %s: %s\n",
-			err.File, err.Line, err.Column, err.Code, err.Message))
+		fmt.Fprintf(&sb, "%s:%d:%d: error %s: %s\n",
+			err.File, err.Line, err.Column, err.Code, err.Message)
 	}
 	return sb.String()
 }
@@ -261,8 +261,8 @@ func FormatTypeErrors(errors []TypeError) string {
 		if i > 0 {
 			sb.WriteString("\n")
 		}
-		sb.WriteString(fmt.Sprintf("%s:%d:%d: error %s: %s",
-			err.File, err.Line, err.Column, err.Code, err.Message))
+		fmt.Fprintf(&sb, "%s:%d:%d: error %s: %s",
+			err.File, err.Line, err.Column, err.Code, err.Message)
 	}
 	return sb.String()
 }

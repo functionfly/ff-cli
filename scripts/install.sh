@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -e
+umask 077
 
 REPO="functionfly/ff-cli"
 OS="$(uname -s)"
@@ -27,6 +28,18 @@ case "${OS}_${ARCH}" in
   *) echo "No asset for ${OS}/${ARCH}" >&2; exit 1 ;;
 esac
 
+# Private work directory. The installer used to stage downloads at
+# predictable shared /tmp paths (e.g. /tmp/ff_1.2.3_linux_amd64.tar.gz),
+# which a local attacker could pre-create as a symlink or swap between the
+# checksum check and extraction. A fresh 0700 mktemp directory closes that
+# race; the trap removes it on every exit path.
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/ff-install.XXXXXX")"
+trap 'rm -rf "$WORKDIR"' EXIT INT TERM
+
+fetch() {
+  curl -fsSL --proto '=https' --tlsv1.2 "$@"
+}
+
 if [ -n "$VERSION" ]; then
   # Accept both "1.2.3" and "v1.2.3". The tag always carries the v; the
   # archive name never does. Getting this wrong yields a 404 that reads like
@@ -36,7 +49,7 @@ if [ -n "$VERSION" ]; then
     *)  TAG="v${VERSION}" ;;
   esac
 else
-  TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | grep '"tag_name"' | sed -E 's/.*"tag_name":\s*"([^"]+)".*/\1/')"
+  TAG="$(fetch "https://api.github.com/repos/${REPO}/releases/latest" | grep '"tag_name"' | sed -E 's/.*"tag_name":\s*"([^"]+)".*/\1/')"
   VERSION="${TAG#v}"
 fi
 
@@ -50,8 +63,13 @@ URL="https://github.com/${REPO}/releases/download/${TAG}/${FILENAME}"
 
 INSTALL_DIR="${INSTALL_DIR:-/usr/local/bin}"
 
+ARCHIVE="${WORKDIR}/${FILENAME}"
+CHECKSUMS="${WORKDIR}/ff_checksums.txt"
+SIGNATURE="${WORKDIR}/ff_checksums.txt.sig"
+CERT="${WORKDIR}/ff_checksums.txt.pem"
+
 echo "Installing ff-cli ${VERSION} for ${OS}/${ARCH}..."
-curl -fsSL "$URL" -o "/tmp/${FILENAME}"
+fetch "$URL" -o "$ARCHIVE"
 
 CHECKSUMS_URL="https://github.com/${REPO}/releases/download/${TAG}/checksums.txt"
 SIGNATURE_URL="${CHECKSUMS_URL}.sig"
@@ -77,32 +95,28 @@ CERT_URL="${CHECKSUMS_URL}.pem"
 # Step 5 is what makes the checksum meaningful: an unsigned checksums.txt
 # only proves the file did not corrupt in transit, and anyone able to write
 # a release asset could write a matching one.
-if ! curl -fsSL "$CHECKSUMS_URL" -o "/tmp/ff_checksums.txt"; then
+if ! fetch "$CHECKSUMS_URL" -o "$CHECKSUMS"; then
   echo "Could not download checksums.txt from ${CHECKSUMS_URL} — refusing to install an unverified binary." >&2
-  rm -f "/tmp/${FILENAME}"
   exit 1
 fi
 
-EXPECTED="$(grep -F "$FILENAME" "/tmp/ff_checksums.txt" | awk '{print $1}' | head -1)"
+EXPECTED="$(awk -v f="$FILENAME" '{name=$2; sub(/^\*/, "", name); if (name == f) {print $1; exit}}' "$CHECKSUMS")"
 if [ -z "$EXPECTED" ]; then
   echo "checksums.txt does not list ${FILENAME} — refusing to install an unverified binary." >&2
-  rm -f "/tmp/${FILENAME}" "/tmp/ff_checksums.txt"
   exit 1
 fi
 
 if command -v sha256sum >/dev/null 2>&1; then
-  ACTUAL="$(sha256sum "/tmp/${FILENAME}" | awk '{print $1}')"
+  ACTUAL="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
 elif command -v shasum >/dev/null 2>&1; then
-  ACTUAL="$(shasum -a 256 "/tmp/${FILENAME}" | awk '{print $1}')"
+  ACTUAL="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
 else
   echo "No sha256sum or shasum found — cannot verify the download, refusing to install." >&2
-  rm -f "/tmp/${FILENAME}" "/tmp/ff_checksums.txt"
   exit 1
 fi
 
 if [ "$ACTUAL" != "$EXPECTED" ]; then
   echo "Checksum verification failed: expected $EXPECTED, got $ACTUAL" >&2
-  rm -f "/tmp/${FILENAME}" "/tmp/ff_checksums.txt"
   exit 1
 fi
 echo "Checksum verified"
@@ -116,46 +130,45 @@ echo "Checksum verified"
 if ! command -v cosign >/dev/null 2>&1; then
   echo "cosign not found — cannot verify the release signature, refusing to install." >&2
   echo "  Install it from https://github.com/sigstore/cosign/releases" >&2
-  rm -f "/tmp/${FILENAME}" "/tmp/ff_checksums.txt"
   exit 1
 fi
 
-curl -fsSL "$SIGNATURE_URL" -o "/tmp/ff_checksums.txt.sig" || {
+if ! fetch "$SIGNATURE_URL" -o "$SIGNATURE"; then
   echo "Could not download the release signature — refusing to install an unverified binary." >&2
-  rm -f "/tmp/${FILENAME}" "/tmp/ff_checksums.txt"
   exit 1
-}
-curl -fsSL "$CERT_URL" -o "/tmp/ff_checksums.txt.pem" || {
+fi
+if ! fetch "$CERT_URL" -o "$CERT"; then
   echo "Could not download the release certificate — refusing to install an unverified binary." >&2
-  rm -f "/tmp/${FILENAME}" "/tmp/ff_checksums.txt" "/tmp/ff_checksums.txt.sig"
   exit 1
-}
+fi
 
 # --certificate-identity-regexp pins the identity to this repository's
 # release workflow on a version tag, and --certificate-oidc-issuer pins the
 # issuer. Both are required: without them cosign would accept ANY valid
-# keyless signature. (--certificate-identity is an exact match, so the tag
-# must be matched as a regexp.)
-COSIGN_IDENTITY_REGEXP="${FF_COSIGN_IDENTITY:-^https://github[.]com/${REPO}/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$}"
+# keyless signature. The pattern is a literal — there is deliberately no
+# environment override, because FF_COSIGN_IDENTITY would let anyone widen
+# the accepted identity.
+COSIGN_IDENTITY_REGEXP='^https://github[.]com/functionfly/ff-cli/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$'
 if ! cosign verify-blob \
-    --certificate "/tmp/ff_checksums.txt.pem" \
-    --signature "/tmp/ff_checksums.txt.sig" \
+    --certificate "$CERT" \
+    --signature "$SIGNATURE" \
     --certificate-identity-regexp "$COSIGN_IDENTITY_REGEXP" \
     --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
-    "/tmp/ff_checksums.txt" >/dev/null 2>&1; then
+    "$CHECKSUMS" >/dev/null 2>&1; then
   echo "Release signature verification FAILED — refusing to install." >&2
   echo "  The checksums file is not signed by the FunctionFly release workflow." >&2
-  rm -f "/tmp/${FILENAME}" "/tmp/ff_checksums.txt" "/tmp/ff_checksums.txt.sig" "/tmp/ff_checksums.txt.pem"
   exit 1
 fi
 echo "Release signature verified"
-rm -f "/tmp/ff_checksums.txt" "/tmp/ff_checksums.txt.sig" "/tmp/ff_checksums.txt.pem"
 
-EXTRACT_DIR="/tmp/ff_${VERSION}_${OS}_${ARCH}"
+EXTRACT_ROOT="${WORKDIR}/extract"
+mkdir -p "$EXTRACT_ROOT"
 case "$EXT" in
-  tar.gz) tar -xzf "/tmp/${FILENAME}" -C /tmp ;;
-  zip)    unzip -o "/tmp/${FILENAME}" -d /tmp ;;
+  tar.gz) tar -xzf "$ARCHIVE" -C "$EXTRACT_ROOT" ;;
+  zip)    unzip -q -o "$ARCHIVE" -d "$EXTRACT_ROOT" ;;
 esac
+
+EXTRACT_DIR="${EXTRACT_ROOT}/ff_${VERSION}_${OS}_${ARCH}"
 
 # The binary inside the archive is 'ff' on unix and 'ff.exe' on windows.
 SRC_BIN="${EXTRACT_DIR}/ff"
@@ -176,15 +189,14 @@ fi
 # Replace atomically so a failed mv cannot leave a half-written binary on PATH.
 STAGED_BIN="${INSTALL_DIR}/.ff.installing.$$"
 if [ -w "$INSTALL_DIR" ]; then
+  chmod +x "$SRC_BIN"
   mv -f "$SRC_BIN" "$STAGED_BIN"
+  mv -f "$STAGED_BIN" "${INSTALL_DIR}/ff"
 else
+  sudo chmod +x "$SRC_BIN"
   sudo mv -f "$SRC_BIN" "$STAGED_BIN"
+  sudo mv -f "$STAGED_BIN" "${INSTALL_DIR}/ff"
 fi
-sudo chmod +x "$STAGED_BIN" 2>/dev/null || chmod +x "$STAGED_BIN"
-mv -f "$STAGED_BIN" "${INSTALL_DIR}/ff" 2>/dev/null || sudo mv -f "$STAGED_BIN" "${INSTALL_DIR}/ff"
-
-rm -f "/tmp/${FILENAME}"
-rm -rf "${EXTRACT_DIR}"
 
 if command -v ff >/dev/null 2>&1; then
   echo "Installed $(command -v ff)"

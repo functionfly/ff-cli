@@ -75,7 +75,7 @@ Examples:
 	}
 
 	cmd.Flags().StringVarP(&outputPath, "output", "O", "", "Output base path (will create <path>.pem and <path>.pub)")
-	cmd.MarkFlagRequired("output")
+	_ = cmd.MarkFlagRequired("output")
 
 	return cmd
 }

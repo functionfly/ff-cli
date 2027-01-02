@@ -69,7 +69,7 @@ func (k *KVStore) Save(path string) error {
 	}
 	k.mu.RUnlock()
 
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0750); err != nil {
 		return err
 	}
 

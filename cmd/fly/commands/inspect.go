@@ -6,8 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/functionfly/ff-cli/internal/localbuild/fnenc"
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/localbuild/fnenc"
 )
 
 func NewInspectCmd() *cobra.Command {

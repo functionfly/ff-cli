@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -158,6 +159,12 @@ func runHandlerABI(ctx context.Context, store *wasmtime.Store, instance *wasmtim
 		return nil, err
 	}
 
+	inputSize := len(inputJSON)
+	if inputSize < 0 || inputSize > math.MaxInt32 {
+		return nil, fmt.Errorf("WASM input too large: %d bytes", inputSize)
+	}
+	inputLen := int32(inputSize)
+
 	handlerExport := instance.GetExport(store, "handler")
 	if handlerExport == nil || handlerExport.Func() == nil {
 		return nil, fmt.Errorf("WASM module does not export 'handler'")
@@ -175,7 +182,7 @@ func runHandlerABI(ctx context.Context, store *wasmtime.Store, instance *wasmtim
 	allocFunc := allocExport.Func()
 
 	// Allocate space for the input and copy it in.
-	allocResult, err := allocFunc.Call(store, int32(len(inputJSON)))
+	allocResult, err := allocFunc.Call(store, inputLen)
 	if err != nil {
 		return nil, fmt.Errorf("alloc: %w", err)
 	}
@@ -194,12 +201,12 @@ func runHandlerABI(ctx context.Context, store *wasmtime.Store, instance *wasmtim
 	if int64(inputPtr)+int64(len(inputJSON)) > int64(len(memData)) {
 		return nil, fmt.Errorf("alloc returned out-of-bounds pointer: %d+%d > %d", inputPtr, len(inputJSON), len(memData))
 	}
-	copy(memData[inputPtr:inputPtr+int32(len(inputJSON))], inputJSON)
+	copy(memData[inputPtr:inputPtr+inputLen], inputJSON)
 
 	// Invoke the handler. The call itself can trap (e.g. fuel exhaustion
 	// or out-of-bounds memory access by the guest); we surface that.
 	handlerFunc := handlerExport.Func()
-	result, err := handlerFunc.Call(store, inputPtr, int32(len(inputJSON)))
+	result, err := handlerFunc.Call(store, inputPtr, inputLen)
 	if err != nil {
 		return nil, fmt.Errorf("handler call: %w", err)
 	}

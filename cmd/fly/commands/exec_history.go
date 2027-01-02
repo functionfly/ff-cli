@@ -233,12 +233,3 @@ func formatExecTime(ts string) string {
 	}
 	return t.Format("Jan 02 15:04")
 }
-
-func printIndented(v interface{}) {
-	data, ok := v.([]byte)
-	if !ok {
-		printJSON(v)
-		return
-	}
-	fmt.Printf("    %s\n", string(data))
-}

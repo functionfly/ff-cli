@@ -282,7 +282,7 @@ func TestAuthServer_DeliversToken(t *testing.T) {
 
 	go func() {
 		// Simulate the auth site redirecting the browser to the callback.
-		resp, err := http.Get(callbackURL + "?token=ff_test_token_value&state=test-state-123")
+		resp, err := doHTTPGet(callbackURL + "?token=ff_test_token_value&state=test-state-123")
 		if err != nil {
 			t.Errorf("callback GET: %v", err)
 			return
@@ -313,7 +313,7 @@ func TestAuthServer_RejectsMissingState(t *testing.T) {
 	defer srv.Close()
 	srv.SetState("expected-state")
 
-	go http.Get(fmt.Sprintf("http://127.0.0.1:%d/callback?token=t", srv.Port()))
+	go doHTTPGet(fmt.Sprintf("http://127.0.0.1:%d/callback?token=t", srv.Port()))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -331,7 +331,7 @@ func TestAuthServer_RejectsStateMismatch(t *testing.T) {
 	defer srv.Close()
 	srv.SetState("good-state")
 
-	go http.Get(fmt.Sprintf("http://127.0.0.1:%d/callback?token=t&state=bad-state", srv.Port()))
+	go doHTTPGet(fmt.Sprintf("http://127.0.0.1:%d/callback?token=t&state=bad-state", srv.Port()))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -353,7 +353,7 @@ func TestAuthServer_SurfacesAuthError(t *testing.T) {
 	callbackURL := fmt.Sprintf("http://127.0.0.1:%d/callback", srv.Port())
 
 	go func() {
-		_, _ = http.Get(callbackURL + "?error=access_denied&error_description=user+denied+the+request")
+		_, _ = doHTTPGet(callbackURL + "?error=access_denied&error_description=user+denied+the+request")
 	}()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
@@ -364,4 +364,12 @@ func TestAuthServer_SurfacesAuthError(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "user denied the request") {
 		t.Errorf("error should surface the auth-site error_description, got: %v", err)
 	}
+}
+
+func doHTTPGet(url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	return http.DefaultClient.Do(req)
 }

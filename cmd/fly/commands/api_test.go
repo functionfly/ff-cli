@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -123,7 +124,7 @@ func TestBuildError_PrefersErrorOverMessage(t *testing.T) {
 
 func TestCloneRequest_PreservesHeaders(t *testing.T) {
 	body := `{"key":"value"}`
-	req, _ := http.NewRequest("POST", "http://example.com", strings.NewReader(body))
+	req, _ := http.NewRequestWithContext(context.Background(), "POST", "http://example.com", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer token123")
 
@@ -145,7 +146,7 @@ func TestCloneRequest_PreservesHeaders(t *testing.T) {
 
 func TestCloneRequest_BodyIsReproducible(t *testing.T) {
 	body := `{"test":"data"}`
-	req, _ := http.NewRequest("POST", "http://example.com", strings.NewReader(body))
+	req, _ := http.NewRequestWithContext(context.Background(), "POST", "http://example.com", strings.NewReader(body))
 	req.GetBody = func() (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader(body)), nil
 	}

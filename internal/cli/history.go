@@ -58,7 +58,7 @@ func RecordInvocation(cmd string, args []string, exit int, durationMs int64) {
 	if err != nil {
 		return
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return
 	}
 	entry := HistoryEntry{

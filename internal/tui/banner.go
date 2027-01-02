@@ -20,9 +20,6 @@ const ffLogo = `
 // tagline is printed under the banner.
 const tagline = "FUNCTIONFLY // EDGE FUNCTIONS // ZERO INFRA"
 
-// taglineFull is the splash-page extended tagline.
-const taglineFull = "FUNCTIONFLY  //  EDGE FUNCTIONS  //  ZERO INFRA  //  v" + "%VERSION%"
-
 // heroLine is the slim "section" line printed above the tagline.
 const heroLine = "▶  F U N C T I O N  F L Y   C O N T R O L   P A N E L  ◀"
 

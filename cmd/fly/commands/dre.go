@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -39,7 +40,7 @@ func NewDreRegenerateBootstrapCmd() *cobra.Command {
 			if author != "" {
 				path += "?author=" + url.QueryEscape(author)
 			}
-			req, err := http.NewRequest(http.MethodPost, c.BaseURL+path, nil)
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, c.BaseURL+path, nil)
 			if err != nil {
 				return err
 			}

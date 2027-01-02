@@ -124,10 +124,9 @@ func flypyDeployRun(cmd *cobra.Command, args []string) {
 	registryURL := flypyDeployFlags.registry
 	if registryURL == "" {
 		// Use API URL from global config or FF_API_URL
-		apiURL := resolveAPIURL()
-		if apiURL == "" {
-			fmt.Fprintf(os.Stderr, "Error: no registry URL provided and no API URL configured\n")
-			fmt.Fprintf(os.Stderr, "Either set --registry, FF_API_URL, or run 'ff login' first\n")
+		apiURL, err := resolveAPIURL()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
 		}
 		registryURL = apiURL
@@ -260,7 +259,7 @@ func validateArtifact(artifact *artifactPkg.Artifact, publicKeyB64 string) error
 
 	// Validate Wasm module (basic check)
 	if len(artifact.WasmModule) == 0 {
-		return fmt.Errorf("Wasm module is empty")
+		return fmt.Errorf("wasm module is empty")
 	}
 
 	// Check Wasm magic bytes
@@ -481,15 +480,16 @@ func computeArtifactContentHash(artifact *artifactPkg.Artifact) (string, error) 
 	return hex.EncodeToString(hash), nil
 }
 
-// resolveAPIURL returns the API URL from env/config, or empty string.
-func resolveAPIURL() string {
+// resolveAPIURL returns the validated API URL from env/config.
+func resolveAPIURL() (string, error) {
+	raw := ""
 	if url := os.Getenv("FF_API_URL"); url != "" {
-		return url
+		raw = url
+	} else if cfg, _ := LoadConfig(); cfg != nil && cfg.API.URL != "" {
+		raw = cfg.API.URL
 	}
-	if cfg, _ := LoadConfig(); cfg != nil {
-		if cfg.API.URL != "" {
-			return cfg.API.URL
-		}
+	if raw == "" {
+		raw = "https://api.functionfly.com"
 	}
-	return "https://api.functionfly.com"
+	return sanitizeAPIBaseURL(raw)
 }

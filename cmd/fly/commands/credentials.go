@@ -237,22 +237,6 @@ func ActiveCredentialSource() CredentialSource {
 	return res.Source
 }
 
-// activeProfileEntry resolves the active profile (if any) via the same
-// precedence chain as activeProfileName in profile_store.go. Returns nil
-// when no profile is active or the profile does not exist. Safe to call
-// before the cobra root command has finished initializing.
-func activeProfileEntry() *ProfileEntry {
-	name := activeProfileNameAny()
-	if name == "" {
-		return nil
-	}
-	entry, err := GetProfile(name)
-	if err != nil || entry == nil {
-		return nil
-	}
-	return entry
-}
-
 // profileCredentialsFromEntry adapts a profile entry into the *Credentials
 // shape callers expect. The token is the profile's stored token; the user
 // info is synthesized from the profile username.
@@ -356,7 +340,7 @@ func legacyCredentialsPath() string {
 
 // SaveCredentials writes credentials to the OS keychain, with a file-based fallback.
 func SaveCredentials(creds *Credentials) error {
-	data, err := json.Marshal(creds)
+	data, err := json.Marshal(creds) // #nosec G117 -- JSON wire format for stored credentials; values come from the keychain or login, not hardcoded secrets
 	if err != nil {
 		return fmt.Errorf("could not serialize credentials: %w", err)
 	}
@@ -395,7 +379,7 @@ func saveCredentialsToFile(creds *Credentials) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(creds, "", "  ")
+	data, err := json.MarshalIndent(creds, "", "  ") // #nosec G117 -- JSON wire format for the stored credentials file; values come from the keychain or login, not hardcoded secrets
 	if err != nil {
 		return fmt.Errorf("could not serialize credentials: %w", err)
 	}
@@ -441,7 +425,10 @@ func RefreshCredentials(ctx context.Context) (*Credentials, error) {
 		return nil, fmt.Errorf("no refresh token available\n   → Run: ff login")
 	}
 
-	baseURL := resolveBaseURL()
+	baseURL, err := resolveBaseURL()
+	if err != nil {
+		return nil, err
+	}
 	payload, err := json.Marshal(map[string]string{"refresh_token": creds.RefreshToken})
 	if err != nil {
 		return nil, err

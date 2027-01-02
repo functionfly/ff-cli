@@ -13,10 +13,13 @@
 package bundler
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 // JSCompileOptions controls how JavaScript source is compiled to Wasm.
@@ -92,7 +95,8 @@ func CompileJSToWasm(jsSource []byte, opts JSCompileOptions) ([]byte, error) {
 	}
 	args = append(args, opts.ExtraArgs...)
 
-	cmd := exec.Command(javyBin, args...)
+	cmd := exec.CommandContext(context.Background(), javyBin, args...)
+	cmd.Env = childenv.Env()
 	cmd.Dir = tmpDir
 
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -175,7 +179,8 @@ func transpileTSWithEsbuild(tsSource []byte, opts TSCompileOptions) ([]byte, err
 		fmt.Sprintf("--outfile=%s", outputPath),
 	}
 
-	cmd := exec.Command(esbuildBin, args...)
+	cmd := exec.CommandContext(context.Background(), esbuildBin, args...)
+	cmd.Env = childenv.Env()
 	cmd.Dir = tmpDir
 
 	if out, err := cmd.CombinedOutput(); err != nil {

@@ -154,7 +154,11 @@ func runConfigSet(cmd *cobra.Command, args []string) error {
 func setConfigKey(cfg *GlobalConfig, key, value string) error {
 	switch key {
 	case "api.url":
-		cfg.API.URL = value
+		safe, err := sanitizeAPIBaseURL(value)
+		if err != nil {
+			return err
+		}
+		cfg.API.URL = safe
 	case "api.timeout":
 		if _, err := time.ParseDuration(value); err != nil {
 			return fmt.Errorf("invalid duration %q (e.g. 30s, 5m, 1h): %w", value, err)

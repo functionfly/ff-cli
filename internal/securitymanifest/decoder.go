@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/fxamacker/cbor/v2"
 	"io"
+	"math"
 	"os"
 	"time"
+
+	"github.com/fxamacker/cbor/v2"
 
 	"golang.org/x/crypto/ed25519"
 )
@@ -164,10 +166,10 @@ func (sb *SecurityBinary) BinaryWithoutSig() []byte {
 	buf.Write(sb.Magic[:])
 
 	schemaVerBytes := [4]byte{
-		byte(sb.SchemaVersion >> 24),
-		byte(sb.SchemaVersion >> 16),
-		byte(sb.SchemaVersion >> 8),
-		byte(sb.SchemaVersion),
+		byte((sb.SchemaVersion >> 24) & 0xff),
+		byte((sb.SchemaVersion >> 16) & 0xff),
+		byte((sb.SchemaVersion >> 8) & 0xff),
+		byte(sb.SchemaVersion & 0xff),
 	}
 	buf.Write(schemaVerBytes[:])
 
@@ -177,10 +179,10 @@ func (sb *SecurityBinary) BinaryWithoutSig() []byte {
 	}
 
 	headerLenBytes := [4]byte{
-		byte(len(headerBytes) >> 24),
-		byte(len(headerBytes) >> 16),
-		byte(len(headerBytes) >> 8),
-		byte(len(headerBytes)),
+		byte((len(headerBytes) >> 24) & 0xff),
+		byte((len(headerBytes) >> 16) & 0xff),
+		byte((len(headerBytes) >> 8) & 0xff),
+		byte(len(headerBytes) & 0xff),
 	}
 	buf.Write(headerLenBytes[:])
 
@@ -211,8 +213,8 @@ func Inspect(path string) (*InspectResult, error) {
 		ArtifactTypes:   sb.Header.ArtifactTypes,
 		IntegrityAlgo:   sb.Header.IntegrityAlgo,
 		ArtifactHash:    sb.Header.ArtifactHash,
-		CreatedAt:       time.Unix(int64(sb.Header.CreatedAt), 0),
-		ExpiresAt:       time.Unix(int64(sb.Header.ExpiresAt), 0),
+		CreatedAt:       unixSecondsTime(sb.Header.CreatedAt),
+		ExpiresAt:       unixSecondsTime(sb.Header.ExpiresAt),
 		NetworkOutbound: sb.Header.NetworkOutbound,
 		NetworkInbound:  sb.Header.NetworkInbound,
 		SecretsAccess:   sb.Header.SecretsAccess,
@@ -226,6 +228,15 @@ func Inspect(path string) (*InspectResult, error) {
 		MetadataSHA256:  sb.Header.MetadataSHA256,
 		HasSignature:    sb.Signature != [64]byte{},
 	}, nil
+}
+
+// unixSecondsTime converts a wire-format uint64 Unix timestamp into a
+// time.Time, clamping values that do not fit in int64.
+func unixSecondsTime(sec uint64) time.Time {
+	if sec > math.MaxInt64 {
+		sec = math.MaxInt64
+	}
+	return time.Unix(int64(sec), 0)
 }
 
 func GetManifest(sb *SecurityBinary) (*SecurityManifest, error) {

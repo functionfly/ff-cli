@@ -94,9 +94,10 @@ for the full .fn → .ffn → .ffpkg format specification.`,
 			Debug("Debug mode enabled")
 			Debug("Version: %s", version.Info())
 		}
-		// Apply any active profile to FF_API_URL / FF_TOKEN so every
-		// downstream command (status, deploy, etc.) sees the right
-		// credentials without explicit plumbing.
+		// Apply any active profile's API URL so every downstream command
+		// (status, deploy, etc.) sees the right endpoint. The token is
+		// resolved from the keychain by LoadCredentials and is never copied
+		// into the process environment.
 		ApplyProfileToCredentials()
 	}
 

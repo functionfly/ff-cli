@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 type TSXBundler struct {
@@ -16,7 +18,7 @@ type TSXBundler struct {
 func NewTSXBundler() (*TSXBundler, error) {
 	path, err := exec.LookPath("tsx")
 	if err != nil {
-		return nil, &BundlerError{
+		return nil, &Error{
 			Code:    "tsx_not_found",
 			Message: "tsx not found in PATH",
 			Fix:     "Install tsx: npm install -g tsx or brew install tsx",
@@ -33,11 +35,12 @@ func (b *TSXBundler) Build(ctx context.Context, srcDir, entryFile string) ([]byt
 	output := &bytes.Buffer{}
 	cmd := exec.CommandContext(ctx, b.tsxPath, "build", "--bundle", "--platform=browser",
 		"--format=esm", "--outfile=/dev/stdout", filepath.Join(srcDir, entryFile))
+	cmd.Env = childenv.Env()
 	cmd.Stdout = output
 	cmd.Stderr = &bytes.Buffer{}
 
 	if err := cmd.Run(); err != nil {
-		return nil, &BundlerError{
+		return nil, &Error{
 			Code:    "tsx_build_failed",
 			Message: fmt.Sprintf("tsx build failed for %s", entryFile),
 			Cause:   err,
@@ -49,7 +52,7 @@ func (b *TSXBundler) Build(ctx context.Context, srcDir, entryFile string) ([]byt
 }
 
 func (b *TSXBundler) buildFromCache(srcDir, entryFile string) ([]byte, error) {
-	return nil, &BundlerError{
+	return nil, &Error{
 		Code:    "offline_mode",
 		Message: "offline mode requires pre-bundled output",
 		Fix:     "Disable FF_OFFLINE_MODE or pre-bundle your code",
@@ -58,14 +61,14 @@ func (b *TSXBundler) buildFromCache(srcDir, entryFile string) ([]byte, error) {
 
 func (b *TSXBundler) Validate(source []byte) error {
 	if bytes.Contains(source, []byte("eval(")) {
-		return &BundlerError{
+		return &Error{
 			Code:    "eval_detected",
 			Message: "eval() is not allowed",
 			Fix:     "Remove eval() calls from your code",
 		}
 	}
 	if bytes.Contains(source, []byte("new Function")) {
-		return &BundlerError{
+		return &Error{
 			Code:    "function_constructor_detected",
 			Message: "new Function() is not allowed",
 			Fix:     "Replace new Function() with direct function definitions",

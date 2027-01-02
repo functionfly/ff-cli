@@ -15,7 +15,7 @@ func NewImplantValidateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "validate [fci-file]",
 		Short:   "Validate an FCI artifact for integrity and correctness",
-		Long:    "Parses an .fci artifact, verifies the manifest structure, checks payload SHA-256, and validates the manifest YAML against the ImplantManifest schema.",
+		Long:    "Parses an .fci artifact, verifies the manifest structure, checks payload SHA-256, and validates the manifest YAML against the Manifest schema.",
 		Example: "  ff implant validate my-implant.fci\n  ff implant validate --strict my-implant.fci",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {

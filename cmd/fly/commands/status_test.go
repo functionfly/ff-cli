@@ -56,7 +56,6 @@ var _ = bytes.Buffer{}
 var _ sync.Mutex
 
 func captureStdout(t *testing.T, fn func()) string { return fdSwap(t, &os.Stdout, fn) }
-func captureStderr(t *testing.T, fn func()) string { return fdSwap(t, &os.Stderr, fn) }
 
 // TestStatusTableRendering wires the real endpoint fetchStatus calls and
 // confirms the table renders all the expected columns.
@@ -97,7 +96,7 @@ func TestStatusTableRendering(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewAPIClientWithToken("ff_test_token")
+	client := mustTestAPIClient(t, "ff_test_token")
 	client.BaseURL = srv.URL
 
 	resp, err := fetchStatus(client, "alice")
@@ -213,7 +212,7 @@ func TestStatusFetchPaginatesThroughTotal(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewAPIClientWithToken("ff_test_token")
+	client := mustTestAPIClient(t, "ff_test_token")
 	client.BaseURL = srv.URL
 
 	resp, err := fetchStatus(client, "alice")
@@ -241,7 +240,7 @@ func TestStatusPropagates404(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	client := NewAPIClientWithToken("ff_test_token")
+	client := mustTestAPIClient(t, "ff_test_token")
 	client.BaseURL = srv.URL
 
 	if _, err := fetchStatus(client, "bob"); err == nil {

@@ -92,12 +92,10 @@ function Main {
         }
 
         # --certificate-identity is an exact match, so match the release tag
-        # with --certificate-identity-regexp instead.
-        $identityRegexp = if ($env:FF_COSIGN_IDENTITY) {
-            $env:FF_COSIGN_IDENTITY
-        } else {
-            "^https://github[.]com/$Repo/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$"
-        }
+        # with --certificate-identity-regexp instead. The pattern is pinned
+        # to this repository's release workflow; there is deliberately no
+        # environment override that could widen the accepted identity.
+        $identityRegexp = "^https://github[.]com/functionfly/ff-cli/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$"
 
         & cosign verify-blob `
             --certificate $certPath `

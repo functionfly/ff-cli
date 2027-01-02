@@ -11,7 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-type ImplantManifest struct {
+type Manifest struct {
 	ID             string                 `yaml:"id" json:"id"`
 	Name           string                 `yaml:"name" json:"name"`
 	Version        string                 `yaml:"version" json:"version"`
@@ -70,8 +70,8 @@ type ActionSpec struct {
 	Description string `yaml:"description,omitempty" json:"description,omitempty"`
 }
 
-func ParseManifest(data []byte) (*ImplantManifest, error) {
-	var m ImplantManifest
+func ParseManifest(data []byte) (*Manifest, error) {
+	var m Manifest
 	trimmed := strings.TrimSpace(string(data))
 	if strings.HasPrefix(trimmed, "{") {
 		if err := json.Unmarshal(data, &m); err != nil {
@@ -85,7 +85,7 @@ func ParseManifest(data []byte) (*ImplantManifest, error) {
 	return &m, nil
 }
 
-func (m *ImplantManifest) Validate() error {
+func (m *Manifest) Validate() error {
 	if m == nil {
 		return errors.New("manifest is nil")
 	}
@@ -151,10 +151,10 @@ func ValidateSemver(v string) error {
 	return nil
 }
 
-func (m *ImplantManifest) ToYAML() ([]byte, error) {
+func (m *Manifest) ToYAML() ([]byte, error) {
 	return yaml.Marshal(m)
 }
 
-func (m *ImplantManifest) ToJSON() ([]byte, error) {
+func (m *Manifest) ToJSON() ([]byte, error) {
 	return json.MarshalIndent(m, "", "  ")
 }

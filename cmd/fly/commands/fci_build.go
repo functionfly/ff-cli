@@ -3,6 +3,7 @@ package commands
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +15,8 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 func NewFCIBuildCmd() *cobra.Command {
@@ -110,10 +113,10 @@ func runFCIBuild(outputPath, entry string, skipTS bool) error {
 	defer out.Close()
 
 	lenBuf := []byte{
-		byte(len(canonical) >> 24),
-		byte(len(canonical) >> 16),
-		byte(len(canonical) >> 8),
-		byte(len(canonical)),
+		byte((len(canonical) >> 24) & 0xff),
+		byte((len(canonical) >> 16) & 0xff),
+		byte((len(canonical) >> 8) & 0xff),
+		byte(len(canonical) & 0xff),
 	}
 	if _, err := out.Write(lenBuf); err != nil {
 		return err
@@ -141,7 +144,8 @@ func compileOrSkipTS(skipTS bool, entry string) ([]byte, error) {
 		if _, err := exec.LookPath("tsc"); err != nil {
 			return nil, fmt.Errorf("`tsc` not on PATH — install with `bun add -d typescript` or pass --no-ts")
 		}
-		tsc := exec.Command("tsc", "--outDir", "dist-tsc", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler")
+		tsc := exec.CommandContext(context.Background(), "tsc", "--outDir", "dist-tsc", "--target", "ES2022", "--module", "ESNext", "--moduleResolution", "Bundler")
+		tsc.Env = childenv.Env()
 		tsc.Stdout = os.Stdout
 		tsc.Stderr = os.Stderr
 		if err := tsc.Run(); err != nil {
@@ -235,7 +239,7 @@ func bundlePythonImplant(entryFile string) ([]byte, int, error) {
 		if info.IsDir() || rel == "." {
 			return nil
 		}
-		file, err := os.Open(path)
+		file, err := os.Open(path) // #nosec G122 -- walk over the local bundle directory; entries are read inside the same tree
 		if err != nil {
 			return err
 		}

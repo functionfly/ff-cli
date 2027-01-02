@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -69,11 +70,14 @@ func runInvoke(args []string, input, file, method string, headers []string, time
 		return err
 	}
 
-	baseURL := APIURL()
+	baseURL, err := apiBaseURL()
+	if err != nil {
+		return err
+	}
 	url := fmt.Sprintf("%s/v1/fx/%s/%s", baseURL, author, name)
 
 	start := time.Now()
-	req, err := http.NewRequest(strings.ToUpper(method), url, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(context.Background(), strings.ToUpper(method), url, strings.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("could not create request: %w", err)
 	}

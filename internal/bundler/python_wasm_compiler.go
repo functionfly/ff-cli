@@ -35,7 +35,7 @@ func bundlePythonForWasmRuntime(manifest *manifest.Manifest) ([]byte, error) {
 	// No more fallbacks - return clear error
 	return nil, NewBundlerErrorWithCause("wasm python bundle",
 		"compilation failed - MicroPython runtime unavailable",
-		fmt.Errorf("Micropython: provide micropython.wasm in bundler/python/"))
+		fmt.Errorf("micropython: provide micropython.wasm in bundler/python/"))
 }
 
 // Simplified: Now using only MicroPython (FlyPy has been disabled)
@@ -81,7 +81,7 @@ func loadMicropythonRuntime() ([]byte, error) {
 		}
 	}
 
-	return nil, fmt.Errorf("Micropython runtime not found. Please build micropython.wasm and place in bundler/python/")
+	return nil, fmt.Errorf("micropython runtime not found: build micropython.wasm and place it in bundler/python/")
 }
 
 // createRuntimeWithEmbeddedCode combines runtime with embedded user code

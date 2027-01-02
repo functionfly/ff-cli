@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/functionfly/ff-cli/internal/childenv"
 	"github.com/functionfly/ff-cli/internal/implant"
 )
 
@@ -99,7 +101,7 @@ func runImplantBuild(outputPath string, skipTypeCheck bool) error {
 	return nil
 }
 
-func compileTypeScript(manifest *implant.ImplantManifest, skipTypeCheck bool) error {
+func compileTypeScript(manifest *implant.Manifest, skipTypeCheck bool) error {
 	entrypoint := manifest.Entrypoint
 	if entrypoint == "" {
 		entrypoint = guessEntrypoint(manifest)
@@ -109,17 +111,15 @@ func compileTypeScript(manifest *implant.ImplantManifest, skipTypeCheck bool) er
 		return fmt.Errorf("entrypoint file not found: %s", entrypoint)
 	}
 
-	args := []string{"npx", "tsc"}
-	if skipTypeCheck {
-		args = []string{"npx", "esbuild", entrypoint, "--bundle", "--platform=node", "--outdir=dist", "--format=esm"}
-	} else {
+	if !skipTypeCheck {
 		if err := runTypeCheck(); err != nil {
 			return err
 		}
-		args = []string{"npx", "esbuild", entrypoint, "--bundle", "--platform=node", "--outdir=dist", "--format=esm"}
 	}
+	args := []string{"npx", "esbuild", entrypoint, "--bundle", "--platform=node", "--outdir=dist", "--format=esm"}
 
-	cmd := exec.Command(args[0], args[1:]...)
+	cmd := exec.CommandContext(context.Background(), args[0], args[1:]...)
+	cmd.Env = childenv.Env()
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 
@@ -131,13 +131,14 @@ func compileTypeScript(manifest *implant.ImplantManifest, skipTypeCheck bool) er
 }
 
 func runTypeCheck() error {
-	cmd := exec.Command("npx", "tsc", "--noEmit")
+	cmd := exec.CommandContext(context.Background(), "npx", "tsc", "--noEmit")
+	cmd.Env = childenv.Env()
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
 }
 
-func guessEntrypoint(manifest *implant.ImplantManifest) string {
+func guessEntrypoint(manifest *implant.Manifest) string {
 	candidates := []string{
 		"index.ts",
 		"src/index.ts",
@@ -154,7 +155,7 @@ func guessEntrypoint(manifest *implant.ImplantManifest) string {
 	return "index.ts"
 }
 
-func loadCompiledPayload(manifest *implant.ImplantManifest) ([]byte, error) {
+func loadCompiledPayload(manifest *implant.Manifest) ([]byte, error) {
 	distDir := "dist"
 
 	var jsFiles []string

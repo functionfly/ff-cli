@@ -35,11 +35,12 @@ func main() {
 		os.Exit(1)
 	}
 	var m flypy.ExecutionMode
-	if mode == "complex" {
+	switch mode {
+	case "complex":
 		m = flypy.ComplexMode
-	} else if mode == "compatible" {
+	case "compatible":
 		m = flypy.CompatibleMode
-	} else {
+	default:
 		m = flypy.DeterministicMode
 	}
 	rust, err := backend.GenerateRustWithMode(module, string(m))

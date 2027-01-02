@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -128,9 +129,24 @@ func checkAuth() DiagnosticResult {
 }
 
 func checkAPIConnectivity() DiagnosticResult {
-	baseURL := APIURL()
+	baseURL, err := apiBaseURL()
+	if err != nil {
+		return DiagnosticResult{
+			Name:    "API Connectivity",
+			Status:  "error",
+			Message: fmt.Sprintf("Invalid API URL — %v", err),
+		}
+	}
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(baseURL + "/health")
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, baseURL+"/health", nil)
+	if err != nil {
+		return DiagnosticResult{
+			Name:    "API Connectivity",
+			Status:  "error",
+			Message: fmt.Sprintf("Invalid API URL — %v", err),
+		}
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return DiagnosticResult{
 			Name:    "API Connectivity",

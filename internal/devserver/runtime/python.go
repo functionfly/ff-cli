@@ -82,13 +82,11 @@ func (e *PythonExecutor) Execute(req *Request) (*Response, error) {
 		"USER=nobody",
 	}
 
-	secretNames := make([]string, 0, len(req.Secrets))
 	for name, value := range req.Secrets {
 		if name == "" || !isValidEnvVarName(name) {
 			continue
 		}
 		cmd.Env = append(cmd.Env, name+"="+value)
-		secretNames = append(secretNames, name)
 	}
 
 	cmd.Dir = e.workingDir
@@ -118,11 +116,11 @@ func (e *PythonExecutor) Execute(req *Request) (*Response, error) {
 	}
 
 	if _, err := stdin.Write(inputData); err != nil {
-		cmd.Process.Kill()
-		cmd.Wait()
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
 		return nil, fmt.Errorf("write stdin: %w", err)
 	}
-	stdin.Close()
+	_ = stdin.Close()
 
 	done := make(chan error, 1)
 	go func() {
@@ -200,17 +198,17 @@ func (e *PythonExecutor) writeHandler(code []byte) (string, error) {
 	defer f.Close()
 
 	if _, err := f.Write(code); err != nil {
-		os.Remove(f.Name())
+		_ = os.Remove(f.Name())
 		return "", err
 	}
 
 	if err := f.Close(); err != nil {
-		os.Remove(f.Name())
+		_ = os.Remove(f.Name())
 		return "", err
 	}
 
 	if err := os.Chmod(f.Name(), 0600); err != nil {
-		os.Remove(f.Name())
+		_ = os.Remove(f.Name())
 		return "", err
 	}
 

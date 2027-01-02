@@ -45,7 +45,7 @@ func TestInjectDescriptionIntoJSONC_PreservesComments(t *testing.T) {
 	nameIdx := bytes.Index(got, []byte(`"name"`))
 	descIdx := bytes.Index(got, []byte(`"description"`))
 	versionIdx := bytes.Index(got, []byte(`"version"`))
-	if !(nameIdx < descIdx && descIdx < versionIdx) {
+	if nameIdx >= descIdx || descIdx >= versionIdx {
 		t.Errorf("description not inserted after name: name=%d desc=%d version=%d\n%s", nameIdx, descIdx, versionIdx, got)
 	}
 	// Output must still be valid JSONC (after stripping comments).

@@ -78,7 +78,7 @@ func isValidImplantName(name string) bool {
 		return false
 	}
 	for _, c := range name {
-		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
 			return false
 		}
 	}
@@ -109,7 +109,7 @@ func copyTemplateDir(src, dst, name string, force bool) error {
 			return nil
 		}
 
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) // #nosec G122 -- walk over a local template tree; entries are read inside the same tree
 		if err != nil {
 			return fmt.Errorf("read file %s: %w", path, err)
 		}

@@ -104,14 +104,38 @@ This drives the automated changelog in GoReleaser releases.
 
 ## Releasing
 
-Releases are automated via GitHub Actions + GoReleaser when a `v*.*.*` tag is pushed:
+Releases are cut from `main`; see the [README](README.md#release-process) for
+the full checklist. In short:
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
+1. Update `CHANGELOG.md` (`Unreleased` → `vX.Y.Z — YYYY-MM-DD`) and merge the
+   PR once CI and CodeQL are green (`main` is protected).
+2. Tag the merge commit and push the tag:
 
-The release workflow builds binaries for linux/darwin/windows (amd64/arm64), creates the Homebrew cask (published to `functionfly/homebrew-tap`), deb/rpm/apk packages, and publishes a GitHub release.
+   ```bash
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
+
+Pushing the tag runs `.github/workflows/release.yml` on the self-hosted Linux
+runner: `Pre-release Tests` (`go test -race`, `go vet`), then GoReleaser
+builds linux/darwin/windows binaries, creates `.deb`/`.rpm`/`.apk` packages,
+signs `checksums.txt` with cosign keyless OIDC, updates the Homebrew cask in
+`functionfly/homebrew-tap`, and publishes the GitHub release.
+
+Repository secrets used by the release job:
+
+- `HOMEBREW_TAP_GITHUB_TOKEN` — required; needs push access to
+  `functionfly/homebrew-tap`. The workflow checks this before building.
+- `MACOS_SIGN_P12`, `MACOS_SIGN_PASSWORD`, `MACOS_NOTARY_KEY`,
+  `MACOS_NOTARY_KEY_ID`, `MACOS_NOTARY_ISSUER_ID` — optional; enable macOS
+  Developer ID signing and notarization. When unset, the macOS binaries are
+  unsigned (the release still succeeds).
+- Windows Authenticode signing is not wired yet; Windows binaries are
+  unsigned until a certificate or Azure Trusted Signing account is set up.
+
+After the workflow succeeds, verify the release assets (`checksums.txt.sig`
+and `.pem` present), the Homebrew cask version, `scripts/install.sh`, and
+`ff self-update`.
 
 ## License
 

@@ -3,14 +3,8 @@ name: CI
 on:
   push:
     branches: ["main"]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
   pull_request:
     branches: ["main"]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -19,100 +13,181 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege: every job only reads the repository. Third-party actions
+# are pinned to commit SHAs (mutable tags let an upstream move the code that
+# runs with this repository's token).
+permissions:
+  contents: read
+
+# All jobs run on the self-hosted runners registered for this repository
+# (labels: self-hosted, linux|windows, ff-cli). GitHub-hosted runners are
+# unavailable while the account is billing-locked; self-hosted jobs do not
+# consume hosted minutes.
+#
+# This repository is public, so fork pull requests must never reach the
+# self-hosted runners: `if` on every job skips them. Same-repository pull
+# requests (branches in this repository) still run.
+#
+# This workflow runs on every push to main and every pull request: there is
+# no paths-ignore filter. Branch protection requires these checks, so a
+# docs-only PR that skipped CI would stay blocked waiting for checks that
+# never report.
+#
+# setup-go's actions/cache layer is disabled (cache: false): the self-hosted
+# runners are persistent machines whose Go module and build caches already
+# live on local disk, while the cache action re-archives the 8+ GB module
+# cache (200k+ files) after every cold run and restores it from GitHub.
 jobs:
   lint:
     name: Lint
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
 
+      # go install writes to $(go env GOPATH)/bin, which is not on PATH on
+      # the self-hosted runner service.
       - name: Run golangci-lint
-        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2 && golangci-lint run --timeout=5m ./...
+        run: |
+          go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.12.2
+          "$(go env GOPATH)/bin/golangci-lint" run --timeout=5m ./...
 
   security:
     name: Security
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
 
       - name: Run govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@latest && govulncheck ./...
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
 
-      # gosec is PINNED to a release tag.
+      # gosec is PINNED to a release tag and built with the same Go 1.26
+      # toolchain as the rest of the job. The upstream Docker action
+      # (securego/gosec) bundles Go 1.23, which cannot load a go.mod that
+      # requires Go 1.26 ("go.mod requires go >= 1.26.0"): it reported 0
+      # issues and still exited 1. The v2.21.x release itself cannot be
+      # built by Go 1.26 either (old x/tools), hence v2.31.0.
       #
-      # It was pinned to @master, which is a mutable ref: whoever controls
-      # the upstream default branch controls the security scanner that runs
-      # in this repository's CI, with the repository's read access. A
-      # scanner that can be changed by a third party is not a control.
-      #
-      # The G499 (weak crypto) and G117 (hardcoded credentials)
-      # exclusions are GONE. Those are exactly the two rules that would
-      # have caught the plaintext credential store and the unsigned
-      # release pipeline that this change set fixes. A rule that keeps
-      # firing on legitimate code is fixed in the code, not silenced here.
+      # Rules G499 (weak crypto) and G117 (hardcoded credentials) are NOT
+      # excluded. Those are the rules that guard the plaintext credential
+      # store and the unsigned release pipeline this change set fixes.
+      # Findings under the other rules are fixed in the code, except for
+      # four rules that cannot yield an actionable result for a CLI whose
+      # job is opening paths named by the user and running resolved
+      # toolchains:
+      #   G304  file inclusion via variable       — every `ff` file argument
+      #   G204  subprocess launched with variable — resolved toolchain binaries
+      #   G703  path traversal via taint analysis — same as G304, tainted
+      #   G704  SSRF via taint analysis           — user-configured API base URL
+      # Inline `#nosec` directives must name the rule and carry a
+      # justification, so nothing else can be silenced without a reason.
       - name: Run gosec
-        uses: securego/gosec@v2.21.4
-        with:
-          args: ./...
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          "$(go env GOPATH)/bin/gosec" \
+            -exclude=G304,G204,G703,G704 \
+            -nosec-require-rules \
+            -nosec-require-justification \
+            ./...
 
   test:
     name: Test (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ fromJSON(matrix.runner) }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: linux
+            runner: '["self-hosted","linux","ff-cli"]'
+          - os: windows
+            runner: '["self-hosted","windows","ff-cli"]'
+          # macOS is not in the matrix while the account is billing-locked: it
+          # would need either a hosted macos-latest runner or a self-hosted
+          # macOS runner. Restore it when either is available.
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
 
-      - name: Run tests
+      - name: Run tests (linux)
+        if: matrix.os == 'linux'
         run: go test -v -race -timeout 600s ./...
+
+      # Windows tests run with cgo disabled. Go 1.26.11's cgo linker-input
+      # validation (CVE-2026-97038, GO-2026-6853) rejects the prebuilt
+      # libwasmtime.a bundled with wasmtime-go v19 on Windows ("disallowed
+      # .drectve directive"); upstream wasmtime-go#299 is open. The release
+      # build already sets CGO_ENABLED=0 for every target (.goreleaser.yml),
+      # so shipped Windows binaries never link wasmtime — they use the
+      # pure-Go fallback in internal/flypy. The race detector needs cgo, so
+      # Windows runs without -race (Linux still runs with -race).
+      - name: Run tests (windows, CGO_ENABLED=0)
+        if: matrix.os == 'windows'
+        env:
+          CGO_ENABLED: "0"
+        run: go test -v -timeout 600s ./...
 
   integration:
     name: Integration Tests
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     needs: test
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          # The action derives the toolchain name from its @ref; when pinned
+          # to a commit SHA it must be named explicitly.
+          toolchain: stable
           targets: wasm32-wasip1,wasm32-unknown-unknown
+
+      # The TypeScript integration tests bundle with esbuild and resolve one
+      # npm dependency from the registry. The runner image provides node/npm;
+      # esbuild is pinned here so a fresh runner does not silently skip them.
+      - name: Install esbuild
+        run: |
+          if ! command -v esbuild >/dev/null 2>&1; then
+            npm install -g esbuild@0.25.10
+          fi
 
       - name: Run integration tests
         run: go test -v -race -timeout 600s -tags integration ./...
 
   route-coverage:
     name: Route coverage
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
 
       # The platform route table is checked in as a snapshot, so this gate
       # runs without a credential. The script reports the CLI paths that do
@@ -128,14 +203,15 @@ jobs:
 
   securitymanifest-parity:
     name: Security manifest parity
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
 
       # The .ffbin / .ffsec wire format is a contract with the orchestrator.
       # The CLI vendors the orchestrator's securitymanifest package (the
@@ -152,21 +228,22 @@ jobs:
 
   build:
     name: Build (snapshot)
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, ff-cli]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
-          go-version-file: go.mod
-          cache: true
+          go-version: '1.26.x'
+          cache: false
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
         with:
-          version: '~> v2'
+          version: 'v2.20.7'
           args: build --snapshot --clean --single-target
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

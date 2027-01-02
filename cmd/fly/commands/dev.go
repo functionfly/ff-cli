@@ -53,11 +53,10 @@ func runDev(port int, watch bool, functionName string) error {
 		return err
 	}
 
-	fnDir := "."
 	if functionName != "" {
-		fnDir = filepath.Join("functions", functionName)
+		fnDir := filepath.Join("functions", functionName)
 		if _, err := os.Stat(fnDir); os.IsNotExist(err) {
-			return fmt.Errorf("function %q not found in functions/\n   → Available functions:", functionName)
+			return fmt.Errorf("function %q not found in functions/ (check the functions/ directory)", functionName)
 		}
 		manifest.Name = functionName
 	}
@@ -73,7 +72,7 @@ func runDev(port int, watch bool, functionName string) error {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]interface{}{"status": "ok", "function": manifest.Name, "version": manifest.Version})
 	})
-	listener, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return fmt.Errorf("could not bind to port %d: %w\n   → Is another process using this port? Try --port <other>", port, err)
 	}

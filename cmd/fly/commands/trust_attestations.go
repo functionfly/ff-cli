@@ -110,9 +110,10 @@ func runTrustAttestations(args []string, attType, status string, includeRevoked,
 
 	for _, att := range result.Attestations {
 		statusIcon := green("\u2713")
-		if att.Status == "revoked" {
+		switch att.Status {
+		case "revoked":
 			statusIcon = red("\u2717")
-		} else if att.Status == "expired" {
+		case "expired":
 			statusIcon = yellow("!")
 		}
 

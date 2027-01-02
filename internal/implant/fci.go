@@ -1,7 +1,6 @@
 package implant
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
@@ -9,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 )
 
 const (
@@ -126,8 +126,12 @@ func EncodeFCIArtifact(m FCIArtifactManifest, payload []byte, dst []byte) ([]byt
 	}
 	dst = dst[:0]
 
+	n := len(manifestJSON)
+	if n < 0 || n > math.MaxUint32 {
+		return nil, fmt.Errorf("%w: manifest header too large for length prefix", ErrInvalidFCIArtifact)
+	}
 	lenBuf := []byte{0, 0, 0, 0}
-	binary.BigEndian.PutUint32(lenBuf, uint32(len(manifestJSON)))
+	binary.BigEndian.PutUint32(lenBuf, uint32(n))
 	dst = append(dst, lenBuf...)
 	dst = append(dst, manifestJSON...)
 	dst = append(dst, payload...)
@@ -158,7 +162,7 @@ func VerifyFCIArtifactSignature(art *FCIArtifact, signature, signingKey string) 
 	}
 
 	mac := hmacSHA256([]byte(signingKey), CanonicalizeFCIJSON(art.ManifestJSON))
-	if !bytes.Equal(sigBytes, mac) {
+	if !hmac.Equal(sigBytes, mac) {
 		return errors.New("HMAC mismatch — manifest may have been tampered with")
 	}
 	return nil

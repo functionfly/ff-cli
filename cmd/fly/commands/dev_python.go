@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+
+	"github.com/functionfly/ff-cli/internal/childenv"
 )
 
 // pythonExecutor invokes a Python handler (`async def fetch(request, env, ctx)`)
@@ -113,7 +115,7 @@ func (e *pythonExecutor) Execute(r *http.Request, body []byte) (*executorResult,
 	cmd.Stderr = &bytes.Buffer{} // captured for diagnostics
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
-	cmd.Env = append(os.Environ(),
+	cmd.Env = childenv.Env(
 		"PYTHONUNBUFFERED=1",
 		"PYTHONDONTWRITEBYTECODE=1",
 		"FF_DEV_REQUEST="+string(envJSON),

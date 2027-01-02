@@ -262,10 +262,20 @@ func stripJSONCComments(data []byte) []byte {
 	return result
 }
 
+// APIURL returns the configured API base URL as given (display only).
+// Callers that send requests must use apiBaseURL, which applies the TLS
+// guard and refuses plain HTTP for any non-loopback host.
 func APIURL() string {
 	cfg, err := LoadConfig()
 	if err != nil || cfg.API.URL == "" {
 		return "https://api.functionfly.com"
 	}
 	return cfg.API.URL
+}
+
+// apiBaseURL returns the API base URL after the TLS guard. It refuses a
+// plain-HTTP URL for any non-loopback host so no bearer token leaves the
+// machine in cleartext.
+func apiBaseURL() (string, error) {
+	return sanitizeAPIBaseURL(APIURL())
 }

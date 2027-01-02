@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -79,7 +80,7 @@ func doTestRequest(input string, asJSON, verbose bool, url, authHeader string, l
 		input = `"test"`
 	}
 	start := time.Now()
-	req, err := http.NewRequest("POST", url, strings.NewReader(input))
+	req, err := http.NewRequestWithContext(context.Background(), "POST", url, strings.NewReader(input))
 	if err != nil {
 		return fmt.Errorf("could not create request: %w", err)
 	}

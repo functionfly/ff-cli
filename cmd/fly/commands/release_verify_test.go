@@ -1,8 +1,11 @@
 package commands
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -72,28 +75,100 @@ func TestChecksumFor_AcceptsCommonFormats(t *testing.T) {
 	}
 }
 
+func okVerify(t *testing.T, wantBlob []byte) cosignVerifyFunc {
+	t.Helper()
+	return func(_ context.Context, repo string, blob, sig, cert []byte) error {
+		if repo != releaseRepo {
+			t.Errorf("verify repo = %q, want %q", repo, releaseRepo)
+		}
+		if wantBlob != nil && !bytes.Equal(blob, wantBlob) {
+			t.Errorf("verify blob = %q, want %q", blob, wantBlob)
+		}
+		if !bytes.Equal(sig, []byte("sig")) || !bytes.Equal(cert, []byte("cert")) {
+			t.Errorf("verify sig/cert = %q/%q, want sig/cert", sig, cert)
+		}
+		return nil
+	}
+}
+
+func newVerifierForTest(t *testing.T, wantBlob []byte) *releaseVerifier {
+	t.Helper()
+	return &releaseVerifier{
+		repo:       releaseRepo,
+		sig:        []byte("sig"),
+		cert:       []byte("cert"),
+		verifyBlob: okVerify(t, wantBlob),
+	}
+}
+
 func TestReleaseVerifier_Validate(t *testing.T) {
 	release := []byte("the binary bytes")
 	sum := sha256.Sum256(release)
 	digest := hex.EncodeToString(sum[:])
 
-	v := &releaseVerifier{repo: releaseRepo}
-
-	// A checksums file that lists the asset with the right digest passes.
+	// A checksums file that lists the asset with the right digest passes,
+	// and the verifier sees the exact checksums bytes.
 	checksums := []byte(digest + "  ff.tar.gz\n")
+	v := newVerifierForTest(t, checksums)
 	if err := v.Validate("ff.tar.gz", release, checksums); err != nil {
 		t.Errorf("Validate on a matching checksum: %v", err)
 	}
 
 	// A wrong digest fails.
 	bad := []byte(strings.Repeat("0", 64) + "  ff.tar.gz\n")
+	v = newVerifierForTest(t, bad)
 	if err := v.Validate("ff.tar.gz", release, bad); err == nil {
 		t.Error("Validate accepted a mismatched digest")
 	}
 
 	// An asset that is not listed fails.
+	v = newVerifierForTest(t, checksums)
 	if err := v.Validate("other.tar.gz", release, checksums); err == nil {
 		t.Error("Validate accepted an asset absent from the checksums file")
+	}
+}
+
+// The signature must be checked over the exact checksums bytes handed to
+// Validate by the updater, not merely over the preflight download. This is
+// what closes the TOCTOU window between verifyReleaseChecksum and install.
+func TestReleaseVerifier_ValidateRejectsInvalidSignature(t *testing.T) {
+	release := []byte("the binary bytes")
+	sum := sha256.Sum256(release)
+	digest := hex.EncodeToString(sum[:])
+	checksums := []byte(digest + "  ff.tar.gz\n")
+
+	v := &releaseVerifier{
+		repo: releaseRepo,
+		sig:  []byte("sig"),
+		cert: []byte("cert"),
+		verifyBlob: func(_ context.Context, _ string, blob, _, _ []byte) error {
+			if !bytes.Equal(blob, checksums) {
+				return fmt.Errorf("unexpected blob %q", blob)
+			}
+			return fmt.Errorf("signature does not verify")
+		},
+	}
+	if err := v.Validate("ff.tar.gz", release, checksums); err == nil {
+		t.Fatal("Validate accepted checksums whose signature does not verify")
+	}
+}
+
+// Without the signature material loaded by verifyReleaseChecksum, Validate
+// must fail closed even if its verify hook would have accepted the blob.
+func TestReleaseVerifier_ValidateFailsClosedWithoutSignatureMaterial(t *testing.T) {
+	release := []byte("the binary bytes")
+	sum := sha256.Sum256(release)
+	digest := hex.EncodeToString(sum[:])
+	checksums := []byte(digest + "  ff.tar.gz\n")
+
+	v := &releaseVerifier{
+		repo: releaseRepo,
+		verifyBlob: func(_ context.Context, _ string, _, _, _ []byte) error {
+			return nil
+		},
+	}
+	if err := v.Validate("ff.tar.gz", release, checksums); err == nil {
+		t.Fatal("Validate passed without any loaded signature/certificate")
 	}
 }
 

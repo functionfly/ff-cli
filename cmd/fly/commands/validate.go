@@ -6,8 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/functionfly/ff-cli/internal/localbuild/manifest"
 	"github.com/spf13/cobra"
+
+	"github.com/functionfly/ff-cli/internal/localbuild/manifest"
 )
 
 func NewValidateCmd() *cobra.Command {
