@@ -1,10 +1,12 @@
 # ff-cli — FunctionFly CLI
 
-[![CI](https://github.com/functionfly/ff-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/functionfly/ff-cli/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/functionfly/ff-cli/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/functionfly/ff-cli/actions/workflows/codeql.yml)
-[![Release](https://img.shields.io/github/v/release/functionfly/ff-cli?display_name=tag&sort=semver)](https://github.com/functionfly/ff-cli/releases/latest)
-[![Go](https://img.shields.io/github/go-mod/go-version/functionfly/ff-cli)](go.mod)
-[![License](https://img.shields.io/github/license/functionfly/ff-cli)](LICENSE)
+<p>
+  <a href="https://github.com/functionfly/ff-cli/actions/workflows/ci.yml"><img src="https://github.com/functionfly/ff-cli/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" height="20"></a>
+  <a href="https://github.com/functionfly/ff-cli/actions/workflows/codeql.yml"><img src="https://github.com/functionfly/ff-cli/actions/workflows/codeql.yml/badge.svg?branch=main" alt="CodeQL" height="20"></a>
+  <a href="https://github.com/functionfly/ff-cli/releases/latest"><img src="https://img.shields.io/github/v/release/functionfly/ff-cli?display_name=tag&sort=semver" alt="Release" height="20"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/functionfly/ff-cli" alt="Go" height="20"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License" height="20"></a>
+</p>
 
 > Go from idea to global API in under 60 seconds.
 
