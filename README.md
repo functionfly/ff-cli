@@ -1,5 +1,7 @@
 # ff-cli — FunctionFly CLI
 
+[![CI](https://github.com/functionfly/ff-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/functionfly/ff-cli/actions/workflows/ci.yml) [![CodeQL](https://github.com/functionfly/ff-cli/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/functionfly/ff-cli/actions/workflows/codeql.yml) [![Release](https://img.shields.io/github/v/release/functionfly/ff-cli?display_name=tag&sort=semver)](https://github.com/functionfly/ff-cli/releases/latest) [![Go](https://img.shields.io/github/go-mod/go-version/functionfly/ff-cli)](go.mod) [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 > Go from idea to global API in under 60 seconds.
 
 `ff` is the official command-line tool for [FunctionFly](https://functionfly.com). Scaffold a function, run it locally with hot reload, publish it to the registry, deploy it with canary rollouts, and follow its logs — without touching a dashboard or provisioning any infrastructure.
