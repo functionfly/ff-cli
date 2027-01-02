@@ -6,10 +6,10 @@ The `ff` CLI is the primary developer interface for FunctionFly.
 
 - **Install script (Linux/macOS):**  
   `curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/install.sh | bash`
-- **Homebrew:** `brew tap functionfly/homebrew-tap && brew install --cask ff` (when tap is configured)
+- **Homebrew:** `brew tap functionfly/tap && brew install --cask functionfly/tap/ff`
 - **From source:** `make build` (binary at `bin/ff`)
 
-Upgrade: run the install script again with `VERSION=latest`, or `brew upgrade --cask ff` / `scoop update ff` / `choco upgrade ff`. Or run `ff self-update` to print instructions.
+Upgrade: run `ff self-update`, or `brew upgrade --cask ff` / `scoop update ff` / `choco upgrade ff`, or run the install script again with `VERSION=latest`.
 
 ## Quick Start
 
