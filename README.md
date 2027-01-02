@@ -282,23 +282,47 @@ scripts/           # Install scripts (bash, PowerShell)
 
 ### Release process
 
-Tags trigger the GoReleaser workflow automatically:
+Releases are cut from `main` after the pull request's required checks pass:
 
-```bash
-git tag v1.2.0
-git push origin v1.2.0
-```
+1. Update `CHANGELOG.md` (`Unreleased` → `vX.Y.Z — YYYY-MM-DD`) in a PR and
+   merge it once CI and CodeQL are green (`main` is protected).
+2. Tag the merge commit and push the tag:
 
-GoReleaser produces releases with a cosign-signed `checksums.txt`:
+   ```bash
+   git tag vX.Y.Z
+   git push origin vX.Y.Z
+   ```
 
-- Linux/macOS/Windows binaries (amd64 + arm64)
-- `.deb`, `.rpm`, `.apk` packages
-- Homebrew cask update (`functionfly/homebrew-tap`)
-- GitHub Release with changelog
+3. The Release workflow runs the tests and vet, then GoReleaser publishes:
+   - Linux/macOS/Windows binaries (amd64 + arm64)
+   - `.deb`, `.rpm`, `.apk` packages
+   - `checksums.txt` plus the cosign keyless signature `checksums.txt.sig`
+     and certificate `checksums.txt.pem`
+   - Homebrew cask update (`Casks/ff.rb` in `functionfly/homebrew-tap`)
+   - GitHub Release with generated notes
 
-The checksum file is cosign-signed with the release workflow's keyless
-identity, but the binaries themselves are not yet platform code-signed
-(Apple notarization and Windows Authenticode are pending).
+4. Verify the release: the assets above exist, `cosign verify-blob` accepts
+   `checksums.txt`, `brew tap functionfly/homebrew-tap && brew install --cask ff`
+   resolves the new version, and `scripts/install.sh` plus `ff self-update`
+   work end to end.
+
+`ff self-update` and both installers verify the cosign signature over the
+exact `checksums.txt` bytes and fail closed when it is missing.
+
+#### Code signing
+
+- **macOS** signing and notarization are configured in `.goreleaser.yml`
+  (cross-platform via quill, so they run on the Linux release runner) and
+  activate automatically once these repository secrets are set:
+  `MACOS_SIGN_P12` (base64 Developer ID Application `.p12`),
+  `MACOS_SIGN_PASSWORD`, `MACOS_NOTARY_KEY` (base64 App Store Connect `.p8`
+  API key), `MACOS_NOTARY_KEY_ID`, and `MACOS_NOTARY_ISSUER_ID`. These
+  require an Apple Developer Program account.
+- **Windows Authenticode** is not configured yet; Windows binaries remain
+  unsigned until a code-signing certificate or Azure Trusted Signing account
+  is available.
+- Without the macOS secrets, macOS binaries are unsigned and the Homebrew
+  cask is blocked by Gatekeeper; use the install script instead.
 
 ---
 

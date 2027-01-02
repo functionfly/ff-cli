@@ -65,6 +65,44 @@ jobs:
           go-version: '1.26.x'
           cache: false
 
+      # Fail before building or publishing anything if a required secret is
+      # missing or lacks access. Without this the GitHub release would be
+      # created first and the Homebrew tap update would fail afterwards.
+      - name: Verify release configuration
+        env:
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_GITHUB_TOKEN" ]; then
+            echo "::error::HOMEBREW_TAP_GITHUB_TOKEN is not set"
+            exit 1
+          fi
+          perms=$(curl -fsSL \
+            -H "Authorization: Bearer $HOMEBREW_TAP_GITHUB_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/functionfly/homebrew-tap | \
+            python3 -c 'import json,sys; d=json.load(sys.stdin); print("push" if d.get("permissions",{}).get("push") else "readonly")') || {
+            echo "::error::HOMEBREW_TAP_GITHUB_TOKEN cannot read functionfly/homebrew-tap"
+            exit 1
+          }
+          if [ "$perms" != "push" ]; then
+            echo "::error::HOMEBREW_TAP_GITHUB_TOKEN lacks push access to functionfly/homebrew-tap"
+            exit 1
+          fi
+          if [ -n "$MACOS_SIGN_P12" ]; then
+            for v in MACOS_SIGN_PASSWORD MACOS_NOTARY_KEY MACOS_NOTARY_KEY_ID MACOS_NOTARY_ISSUER_ID; do
+              if [ -z "${!v}" ]; then
+                echo "::error::$v must be set when MACOS_SIGN_P12 is set"
+                exit 1
+              fi
+            done
+          fi
+          echo "Release configuration OK"
+
       # cosign signs the checksum file. It is installed here rather than
       # being assumed present on the runner image, and it is pinned to a
       # release tag so the release job cannot be altered by a moving
@@ -82,3 +120,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+          # Optional macOS Developer ID signing + notarization. When these
+          # secrets are unset, GoReleaser's macos notarize block is skipped
+          # (`enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'` in .goreleaser.yml).
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}

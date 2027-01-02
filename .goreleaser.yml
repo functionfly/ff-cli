@@ -59,13 +59,16 @@ nfpms:
 # `brews` (formulae) is deprecated in GoReleaser v2; `homebrew_casks` is the
 # supported replacement.
 #
-# NOTE: the macOS binary is NOT Apple-notarized or code-signed. This config
-# used to run a post-install hook that stripped the com.apple.quarantine
-# attribute so Gatekeeper would accept the unsigned binary; that silently
-# disabled a macOS security control, so the hook has been removed. Until
-# notarization is configured, `brew install --cask ff` will be blocked by
-# Gatekeeper — use scripts/install.sh (or build from source) for now.
-# Users install with `brew install --cask ff` (see README).
+# NOTE: the macOS binary is NOT Apple-notarized or code-signed unless the
+# MACOS_* signing secrets are configured (see the `notarize` block below).
+# This config used to run a post-install hook that stripped the
+# com.apple.quarantine attribute so Gatekeeper would accept the unsigned
+# binary; that silently disabled a macOS security control, so the hook has
+# been removed. Until notarization secrets are set, `brew install --cask ff`
+# will be blocked by Gatekeeper — use scripts/install.sh (or build from
+# source) for now.
+# Users install with `brew install --cask ff` after tapping
+# functionfly/homebrew-tap (see README).
 homebrew_casks:
   - name: ff
     binaries:
@@ -125,6 +128,29 @@ signs:
       - "--output-certificate=${certificate}"
       - "--output-signature=${signature}"
       - "${artifact}"
+
+# macOS code signing and notarization. GoReleaser's cross-platform
+# implementation (anchore/quill) runs on the Linux release runner, so no
+# Apple runner is required. Disabled unless the repository secrets are set:
+#   MACOS_SIGN_P12          base64 Developer ID Application .p12
+#   MACOS_SIGN_PASSWORD     password for that .p12
+#   MACOS_NOTARY_KEY        base64 App Store Connect .p8 API key
+#   MACOS_NOTARY_KEY_ID     key ID from the .p8 filename / App Store Connect
+#   MACOS_NOTARY_ISSUER_ID  issuer UUID from App Store Connect
+notarize:
+  macos:
+    - enabled: '{{ isEnvSet "MACOS_SIGN_P12" }}'
+      ids:
+        - ff
+      sign:
+        certificate: "{{ .Env.MACOS_SIGN_P12 }}"
+        password: "{{ .Env.MACOS_SIGN_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.MACOS_NOTARY_ISSUER_ID }}"
+        key_id: "{{ .Env.MACOS_NOTARY_KEY_ID }}"
+        key: "{{ .Env.MACOS_NOTARY_KEY }}"
+        wait: true
+        timeout: 20m
 
 release:
   github:
