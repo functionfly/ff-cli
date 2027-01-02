@@ -4,6 +4,21 @@ All notable changes to `ff` (FunctionFly CLI) are documented here. Dates use
 ISO format; categories match the in-process `Changelog` entries shown by
 `ff changelog`.
 
+## v1.2.1 — 2027-01-02
+
+### Fixed
+
+- **Fresh installs failed without a preinstalled `cosign`.** Both install
+  scripts and `ff self-update` refused to continue when `cosign` was not on
+  `PATH`, so the documented one-liner failed on a clean machine. They now
+  download the pinned cosign `v2.4.1` release binary, verify it against a
+  hardcoded SHA-256, and use it from a temporary directory. The README no
+  longer lists `cosign` as a manual prerequisite.
+- **The LICENSE was a truncated copy of Apache-2.0**, so GitHub could not
+  identify it and the README license badge rendered "not identifiable by
+  github". The canonical Apache-2.0 text is restored; the license badge and
+  GitHub's license sidebar now resolve to Apache-2.0.
+
 ## v1.2.0 — 2027-01-02
 
 ### Security

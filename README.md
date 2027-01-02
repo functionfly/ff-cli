@@ -36,7 +36,7 @@
 
 ## Install
 
-> **Prerequisite:** the install scripts and `ff self-update` verify the release checksum and its cosign signature before installing anything. Install [cosign](https://github.com/sigstore/cosign/releases) and make sure it is on your `PATH`. Without it, installation stops with an error instead of skipping verification.
+> **Verification:** both installers verify the release checksum and its cosign signature before installing anything. If `cosign` is not already on your `PATH`, the installer downloads the pinned cosign `v2.4.1` binary, verifies its SHA-256, and uses it from a temporary directory — no manual prerequisite. `ff self-update` bootstraps the same pinned verifier on first use.
 
 **macOS / Linux (one-liner)**
 
@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/ins
 Pin a version with `VERSION`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/install.sh | VERSION=v1.2.0 bash
+curl -fsSL https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/install.sh | VERSION=v1.2.1 bash
 ```
 
 The script installs `ff` to `/usr/local/bin` (override with `INSTALL_DIR`) and also needs `curl`, `tar` or `unzip`, and `sha256sum` or `shasum`.
@@ -58,7 +58,7 @@ The script installs `ff` to `/usr/local/bin` (override with `INSTALL_DIR`) and a
 iwr -useb https://raw.githubusercontent.com/functionfly/ff-cli/main/scripts/install.ps1 | iex
 ```
 
-Pin a version by setting `$env:FF_VERSION = "v1.2.0"` first. Installs to `%LOCALAPPDATA%\ff\bin` (override with `FF_INSTALL_DIR`) and adds it to your user `PATH`.
+Pin a version by setting `$env:FF_VERSION = "v1.2.1"` first. Installs to `%LOCALAPPDATA%\ff\bin` (override with `FF_INSTALL_DIR`) and adds it to your user `PATH`.
 
 **Homebrew (macOS)**
 
@@ -310,7 +310,7 @@ in `internal/localbuild/fnenc` tests.
 ### Release verification
 
 - Every release's `checksums.txt` is signed with cosign keyless OIDC from the GitHub Actions release workflow. Verification pins the certificate identity to `functionfly/ff-cli/.github/workflows/release.yml@refs/tags/v…` and the OIDC issuer to `https://token.actions.githubusercontent.com`.
-- `scripts/install.sh`, `scripts/install.ps1`, and `ff self-update` check the archive's SHA-256 against `checksums.txt` and verify the cosign signature over the exact `checksums.txt` bytes. A missing `cosign`, missing signature, missing checksum entry, or failed verification aborts the install.
+- `scripts/install.sh`, `scripts/install.ps1`, and `ff self-update` check the archive's SHA-256 against `checksums.txt` and verify the cosign signature over the exact `checksums.txt` bytes. If `cosign` is not on `PATH`, they download the pinned cosign `v2.4.1` binary and verify it against a SHA-256 baked into the script/binary. A failed bootstrap, missing signature, missing checksum entry, or failed verification aborts the install.
 - `ff self-update` verifies the signature twice: once before downloading the archive and again over the exact checksum bytes the updater uses for the digest check.
 
 ### Credentials and local data
@@ -332,11 +332,11 @@ Please report security issues privately through GitHub's [private vulnerability 
 
 | Symptom | Fix |
 | ------- | --- |
-| `cosign not found — cannot verify the release signature` | Install [cosign](https://github.com/sigstore/cosign/releases), make sure it is on `PATH`, then re-run the installer or `ff self-update`. |
+| `Could not download pinned cosign` / `Pinned cosign checksum verification failed` | The installer or updater could not bootstrap the pinned cosign verifier. Install [cosign](https://github.com/sigstore/cosign/releases) on your `PATH` (or fix network access) and re-run. |
 | macOS blocks the Homebrew cask ("cannot be opened") | Expected until macOS notarization secrets are configured — use the install script or build from source. |
 | `ff: command not found` after installing | Add the install directory (`/usr/local/bin` on macOS/Linux, `%LOCALAPPDATA%\ff\bin` on Windows) to your `PATH`, or install elsewhere with `INSTALL_DIR` / `FF_INSTALL_DIR`. |
 | `brew install functionfly/tap/ff` installs an old version | Install the cask explicitly: `brew install --cask functionfly/tap/ff`. |
-| `ff self-update` refuses to run | It requires `cosign` to verify the release; install it and retry. |
+| `ff self-update` refuses to run | It verifies the release signature and bootstraps pinned cosign if needed; install cosign on `PATH` or fix network access, then retry. |
 
 ---
 
@@ -419,7 +419,9 @@ Releases are cut from `main` after the pull request's required checks pass:
    work end to end.
 
 `ff self-update` and both installers verify the cosign signature over the
-exact `checksums.txt` bytes and fail closed when it is missing.
+exact `checksums.txt` bytes and fail closed when it is missing. If `cosign`
+is not on `PATH`, all three bootstrap the pinned `v2.4.1` binary and verify
+its hardcoded SHA-256 before use.
 
 #### Code signing
 

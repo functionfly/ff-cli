@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 )
 
@@ -65,6 +67,20 @@ type releaseVerifier struct {
 	cert []byte
 	// verifyBlob is the cosign check; nil means run the cosign binary.
 	verifyBlob cosignVerifyFunc
+	// cosignPath is the resolved (or bootstrapped) cosign binary used when
+	// verifyBlob is nil. It is resolved once per update so the second
+	// signature check reuses the same verifier, and removed by Close.
+	cosignPath    string
+	cosignCleanup func()
+}
+
+// Close releases the temporary pinned cosign binary, if one was bootstrapped.
+func (v *releaseVerifier) Close() {
+	if v.cosignCleanup != nil {
+		v.cosignCleanup()
+		v.cosignCleanup = nil
+	}
+	v.cosignPath = ""
 }
 
 // releaseChecksumAsset is the name of the asset holding every digest.
@@ -75,11 +91,18 @@ func (v *releaseVerifier) verify(ctx context.Context, blob, sig, cert []byte) er
 	if len(sig) == 0 || len(cert) == 0 {
 		return fmt.Errorf("release signature material is missing")
 	}
-	fn := v.verifyBlob
-	if fn == nil {
-		fn = cosignVerifyBlob
+	if v.verifyBlob != nil {
+		return v.verifyBlob(ctx, v.repo, blob, sig, cert)
 	}
-	return fn(ctx, v.repo, blob, sig, cert)
+	if v.cosignPath == "" {
+		path, cleanup, err := resolveCosignBinary(ctx)
+		if err != nil {
+			return err
+		}
+		v.cosignPath = path
+		v.cosignCleanup = cleanup
+	}
+	return cosignVerifyBlobWith(ctx, v.cosignPath, v.repo, blob, sig, cert)
 }
 
 // Validate implements selfupdate.Validator.
@@ -161,8 +184,9 @@ func checksumFor(filename string, content []byte) (string, error) {
 // re-check the checksums bytes the updater downloads.
 //
 // It runs BEFORE the archive is downloaded or installed, and it fails
-// closed: cosign missing, the signature missing, or the signature not
-// verifying are all refusals, not warnings.
+// closed: a cosign verifier that cannot be obtained or downloaded from the
+// pinned release, the signature missing, or the signature not verifying are
+// all refusals, not warnings.
 //
 // The certificate identity is pinned to this repository's release
 // workflow, and the OIDC issuer is pinned to GitHub Actions. Without both
@@ -196,20 +220,96 @@ func verifyReleaseChecksum(ctx context.Context, v *releaseVerifier) error {
 	return nil
 }
 
-// cosignVerifyBlob verifies a cosign keyless signature over blob with the
-// cosign binary.
+// pinnedCosignVersion is the cosign release used when no cosign binary is
+// available on PATH. The SHA-256 digests below are from the official
+// cosign v2.4.1 checksums; pinning them keeps the trust anchor in this
+// source file rather than in a file fetched alongside the verifier.
+const pinnedCosignVersion = "v2.4.1"
+
+var pinnedCosignSHA256 = map[string]string{
+	"linux/amd64":   "8b24b946dd5809c6bd93de08033bcf6bc0ed7d336b7785787c080f574b89249b",
+	"linux/arm64":   "3b2e2e3854d0356c45fe6607047526ccd04742d20bd44afb5be91fa2a6e7cb4a",
+	"darwin/amd64":  "666032ca283da92b6f7953965688fd51200fdc891a86c19e05c98b898ea0af4e",
+	"darwin/arm64":  "13343856b69f70388c4fe0b986a31dde5958e444b41be22d785d3dc5e1a9cc62",
+	"windows/amd64": "8d57f8a42a981d27290c4227271fa9f0f62ca6630eb4a21d316bd6b01405b87c",
+}
+
+// resolveCosignBinary returns a cosign binary ready to verify a release. If
+// cosign is on PATH it is used as-is; otherwise the pinned release binary is
+// downloaded into a private temporary directory and checked against the
+// hardcoded SHA-256 before use. The returned cleanup function removes the
+// temporary directory.
+func resolveCosignBinary(ctx context.Context) (string, func(), error) {
+	if path, err := exec.LookPath("cosign"); err == nil {
+		return path, func() {}, nil
+	}
+	key := runtime.GOOS + "/" + runtime.GOARCH
+	expected, ok := pinnedCosignSHA256[key]
+	if !ok {
+		return "", func() {}, fmt.Errorf("cosign is not in PATH and no pinned cosign build is available for %s; install it from https://github.com/sigstore/cosign/releases", key)
+	}
+	asset := "cosign-" + runtime.GOOS + "-" + runtime.GOARCH
+	if runtime.GOOS == "windows" {
+		asset += ".exe"
+	}
+	dir, err := os.MkdirTemp("", "ff-cosign-")
+	if err != nil {
+		return "", func() {}, fmt.Errorf("could not create a temporary directory for cosign: %w", err)
+	}
+	cleanup := func() { _ = os.RemoveAll(dir) }
+	dest := filepath.Join(dir, asset)
+	url := fmt.Sprintf("https://github.com/sigstore/cosign/releases/download/%s/%s", pinnedCosignVersion, asset)
+	if err := downloadPinnedFile(ctx, url, dest, expected); err != nil {
+		cleanup()
+		return "", func() {}, err
+	}
+	return dest, cleanup, nil
+}
+
+// downloadPinnedFile streams url to dest and rejects the result unless its
+// SHA-256 matches expectedSHA256. The file is written with mode 0700 so it
+// can be executed directly.
+func downloadPinnedFile(ctx context.Context, url, dest, expectedSHA256 string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("could not build the request for %s: %w", url, err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("request for %s failed: %w", url, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("%s returned HTTP %d", url, resp.StatusCode)
+	}
+	f, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	if err != nil {
+		return fmt.Errorf("could not create pinned verifier: %w", err)
+	}
+	hash := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(f, hash), resp.Body); err != nil {
+		_ = f.Close()
+		return fmt.Errorf("could not download pinned verifier: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return fmt.Errorf("could not finish writing pinned verifier: %w", err)
+	}
+	actual := hex.EncodeToString(hash.Sum(nil))
+	if !strings.EqualFold(actual, expectedSHA256) {
+		return fmt.Errorf("pinned cosign checksum verification failed: expected %s, got %s", expectedSHA256, actual)
+	}
+	return nil
+}
+
+// cosignVerifyBlobWith verifies a cosign keyless signature over blob with
+// the given cosign binary.
 //
 // The certificate identity is pinned to this repository's release workflow
 // and the issuer to GitHub Actions. There is deliberately NO environment
 // override for the identity: an FF_COSIGN_IDENTITY variable that can widen
 // the accepted identity turns the pin into a no-op for anyone who can set
 // one environment variable.
-func cosignVerifyBlob(ctx context.Context, repo string, blob, sig, cert []byte) error {
-	cosign, err := exec.LookPath("cosign")
-	if err != nil {
-		return fmt.Errorf("cosign is required to verify the release but was not found in PATH: %w", err)
-	}
-
+func cosignVerifyBlobWith(ctx context.Context, cosign, repo string, blob, sig, cert []byte) error {
 	// cosign verify-blob reads the blob from stdin when given "-".
 	cmd := exec.CommandContext(ctx, cosign, "verify-blob",
 		"--certificate-identity-regexp", releaseIdentityRegexp(repo),

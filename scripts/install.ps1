@@ -7,6 +7,13 @@ $Repo = "functionfly/ff-cli"
 $Binary = "ff"
 $InstallDir = if ($env:FF_INSTALL_DIR) { $env:FF_INSTALL_DIR } else { "$env:LOCALAPPDATA\ff\bin" }
 
+# Pinned cosign release used when the installer has to bootstrap cosign.
+# The SHA-256 is from the official cosign v2.4.1 checksums; pinning it keeps
+# the verification chain anchored to this script instead of trusting a
+# download fetched from the same release.
+$CosignVersion = "v2.4.1"
+$CosignWindowsAmd64Sha256 = "8d57f8a42a981d27290c4227271fa9f0f62ca6630eb4a21d316bd6b01405b87c"
+
 function Write-Info { param([string]$Msg) Write-Host "[ff] $Msg" -ForegroundColor Blue }
 function Write-Ok   { param([string]$Msg) Write-Host "[ff] $Msg" -ForegroundColor Green }
 function Write-Die  { param([string]$Msg) Write-Host "[ff] error: $Msg" -ForegroundColor Red; exit 1 }
@@ -79,9 +86,29 @@ function Main {
         # corrupt; anyone able to write a release asset could write a
         # matching one. The signature binds the checksum list to a keyless
         # OIDC identity issued to THIS repository's release workflow.
+        #
+        # cosign is not a prerequisite: if it is not on PATH, download the
+        # pinned cosign build into the private temp directory and verify its
+        # pinned SHA-256 before running it.
         $cosign = Get-Command cosign -ErrorAction SilentlyContinue
-        if (-not $cosign) {
-            Write-Die "cosign not found - cannot verify the release signature, refusing to install. Install it from https://github.com/sigstore/cosign/releases"
+        if ($cosign) {
+            $cosignPath = $cosign.Source
+        } else {
+            if ($arch -ne "amd64") {
+                Write-Die "cosign not found and no pinned cosign build is available for windows/$arch - install it from https://github.com/sigstore/cosign/releases and re-run."
+            }
+            $cosignPath = Join-Path $tmpDir "cosign.exe"
+            Write-Info "cosign not found; downloading pinned cosign $CosignVersion..."
+            $cosignUrl = "https://github.com/sigstore/cosign/releases/download/$CosignVersion/cosign-windows-amd64.exe"
+            try {
+                Invoke-WebRequest -Uri $cosignUrl -OutFile $cosignPath -UseBasicParsing
+            } catch {
+                Write-Die "Could not download pinned cosign - cannot verify the release signature, refusing to install."
+            }
+            $cosignHash = (Get-FileHash -Path $cosignPath -Algorithm SHA256).Hash.ToLower()
+            if ($cosignHash -ne $CosignWindowsAmd64Sha256) {
+                Write-Die "Pinned cosign checksum verification failed - refusing to install."
+            }
         }
 
         try {
@@ -97,7 +124,7 @@ function Main {
         # environment override that could widen the accepted identity.
         $identityRegexp = "^https://github[.]com/functionfly/ff-cli/[.]github/workflows/release[.]yml@refs/tags/v[0-9].*$"
 
-        & cosign verify-blob `
+        & $cosignPath verify-blob `
             --certificate $certPath `
             --signature $signaturePath `
             --certificate-identity-regexp $identityRegexp `
