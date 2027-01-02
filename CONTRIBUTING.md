@@ -4,7 +4,7 @@ Thanks for your interest in contributing to `ff-cli`! This guide covers everythi
 
 ## Prerequisites
 
-- Go 1.25 or later
+- Go 1.26 or later
 - Git
 - golangci-lint (for linting)
 
@@ -58,12 +58,20 @@ cmd/fly/
     errors.go        Error types + exit codes
     ...
 internal/
-  cli/               Shared HTTP client + types
-  credentials/       Credential persistence
-  manifest/          functionfly.jsonc parser
+  cli/               Shared HTTP client, config, credentials, history
+  manifest/          manifest.yaml / functionfly.jsonc parsing
   version/           Build version injection
-  bundler/           TypeScript/JS bundler
+  bundler/           TypeScript/JS/Python/WASM bundling
   flypy/             FlyPy Python-to-Wasm compiler
+  localbuild/        Local build pipeline and .fn artifact codec
+  devserver/         Local dev server for ff dev
+  testing/           Test runner and validator
+  securitymanifest/  Security manifest encode/decode/sign
+  telemetry/         Telemetry event types and pluggable sink
+  tui/               Interactive terminal dashboard styling
+  watcher/           File watcher for hot reload
+  childenv/          Environment scrubbing for child processes
+  implant/           Capability implant (FCI) packaging
 ```
 
 ## Adding a New Command

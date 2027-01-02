@@ -9,7 +9,7 @@ The `ff` CLI is the primary developer interface for FunctionFly.
 - **Homebrew:** `brew tap functionfly/tap && brew install --cask functionfly/tap/ff`
 - **From source:** `make build` (binary at `bin/ff`)
 
-Upgrade: run `ff self-update`, or `brew upgrade --cask ff` / `scoop update ff` / `choco upgrade ff`, or run the install script again with `VERSION=latest`.
+Upgrade: run `ff self-update`, or `brew upgrade --cask ff`, or re-run the install script (pin with `VERSION=vX.Y.Z` or `$env:FF_VERSION` if needed). Both installers and `ff self-update` require `cosign` on `PATH` to verify the release signature.
 
 ## Quick Start
 
@@ -34,16 +34,15 @@ Precedence (highest first):
 |----------|-------------|
 | `FF_API_URL` | API base URL (e.g. `https://api.functionfly.com` or `http://localhost:8080`) |
 | `FF_API_TIMEOUT` | Request timeout (e.g. `30s`) |
-| `FF_DEV_EMAIL` / `FF_DEV_PASSWORD` | Dev login (with `ff login --dev`) |
-| `FF_DEV_LOGIN=1` | Force dev email/password login |
 | `FF_TOKEN` | Bearer token (overrides stored credentials) |
-| `FF_TELEMETRY` | Set to `0`, `false`, or `no` to disable telemetry |
+| `FF_TELEMETRY` | Set to `0`, `false`, or `no` to force telemetry off (off by default; no remote sink in this release) |
 | `FF_CONFIG` | Path to config file (overrides `~/.ff/config.yaml`) |
+| `FF_HOME` | State dir for config, credentials, profiles, aliases and history (default `~/.ff`) |
 
 - View current config: `ff config` or `ff config view`
 - Reset to defaults: `ff config reset`
 
-Credentials (after login) are stored in `~/.ff/credentials.json`.
+Credentials (after login) are stored in the OS keychain by default. On systems without a keychain (headless Linux, CI), `ff` falls back to `~/.ff/credentials.json` with mode `0600` and prints a warning. See the [Security section](../../README.md#security) of the main README for release verification and credential details.
 
 ## Commands
 
@@ -55,7 +54,7 @@ Credentials (after login) are stored in `~/.ff/credentials.json`.
 | `ff whoami` | Show current user |
 | `ff logout` | Clear credentials |
 | `ff config` | View or reset global config |
-| `ff self-update` | Print upgrade instructions |
+| `ff self-update` | Download, verify, and install the latest CLI version (`--check`, `--prerelease`) |
 | `ff init <name>` | Scaffold a new function project |
 | `ff dev` | Run locally with hot reload |
 | `ff publish` | Publish to registry |
@@ -91,7 +90,7 @@ Credentials (after login) are stored in `~/.ff/credentials.json`.
 | `ff diff` | Compare local vs deployed state |
 | `ff function info` | Detailed function information |
 | `ff embed` | Generate SDK code snippets |
-| `ff dna` | View function DNA provenance and verification (`--evolution`, `--verify`; server flag `FUNCTION_DNA_ENABLED=true`) |
+| `ff dna` | View function DNA provenance and verification (`--evolution`, `--verify`; requires Function DNA to be enabled on your account) |
 | `ff trust` | View trust scores and verify integrity |
 | `ff time-machine` | Replay and inspect past states |
 
@@ -142,6 +141,6 @@ ff whoami --json
 | `--debug` | Enable full debug output |
 | `--verbose` / `-v` | Enable verbose API calls |
 | `--trace` | Enable HTTP trace with request/response bodies |
-| `--format` / `-m` | Output format: `table`, `json` (default: `table`) |
+| `--format` / `-o` | Output format: `table`, `json`, `csv` (default: `table`) |
 | `--yes` / `-y` | Skip confirmation prompts |
 | `--version` | Show CLI version |
