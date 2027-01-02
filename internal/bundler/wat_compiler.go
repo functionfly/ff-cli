@@ -23,16 +23,15 @@ func compileWATToWasmRelocatable(watContent string) ([]byte, error) {
 
 // compileWATToWasmWithOptions compiles WAT to WASM with optional relocatable flag
 func compileWATToWasmWithOptions(watContent string, relocatable bool) ([]byte, error) {
-	// Create temporary files for input/output
-	tempDir := os.TempDir()
-	watFile := filepath.Join(tempDir, fmt.Sprintf("temp-%d.wat", os.Getpid()))
-	wasmFile := filepath.Join(tempDir, fmt.Sprintf("temp-%d.wasm", os.Getpid()))
-
-	// Clean up temp files on exit
-	defer func() {
-		_ = os.Remove(watFile)  //nolint:errcheck
-		_ = os.Remove(wasmFile) //nolint:errcheck
-	}()
+	// Create a private directory for the input/output pair. A predictable
+	// name in the shared temp directory can be pre-created by another user.
+	tempDir, err := os.MkdirTemp("", "ff-wat-*")
+	if err != nil {
+		return nil, fmt.Errorf("failed to create temp dir: %v", err)
+	}
+	defer os.RemoveAll(tempDir)
+	watFile := filepath.Join(tempDir, "input.wat")
+	wasmFile := filepath.Join(tempDir, "output.wasm")
 
 	// Write WAT content to temp file
 	if err := os.WriteFile(watFile, []byte(watContent), 0600); err != nil {

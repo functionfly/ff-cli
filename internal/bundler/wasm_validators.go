@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -69,8 +70,12 @@ func ValidateWASM(wasmBytes []byte, config *WASMValidationConfig) error {
 	}
 
 	// Check maximum size
-	if uint32(len(wasmBytes)) > config.MaxBinarySize {
-		return fmt.Errorf("WebAssembly module too large: %d bytes (max: %d)", len(wasmBytes), config.MaxBinarySize)
+	wasmSize := len(wasmBytes)
+	if wasmSize < 0 || wasmSize > math.MaxUint32 {
+		return fmt.Errorf("WebAssembly module too large: %d bytes (max: %d)", wasmSize, config.MaxBinarySize)
+	}
+	if uint32(wasmSize) > config.MaxBinarySize {
+		return fmt.Errorf("WebAssembly module too large: %d bytes (max: %d)", wasmSize, config.MaxBinarySize)
 	}
 
 	// Check magic bytes (\0asm)

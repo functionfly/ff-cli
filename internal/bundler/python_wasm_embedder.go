@@ -2,8 +2,6 @@ package bundler
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/functionfly/ff-cli/internal/manifest"
@@ -245,14 +243,6 @@ func CreateEmbeddedPythonWasm(sourceCode string, manifest *manifest.Manifest) ([
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate embedded WAT: %v", err)
 	}
-
-	// Write WAT to temporary file for compilation
-	tempDir := os.TempDir()
-	watFile := filepath.Join(tempDir, fmt.Sprintf("embedded-python-%d.wat", os.Getpid()))
-	if err := os.WriteFile(watFile, []byte(watContent), 0600); err != nil {
-		return nil, fmt.Errorf("failed to write WAT file: %v", err)
-	}
-	defer os.Remove(watFile)
 
 	// Compile WAT to WASM
 	wasmBytes, err := compileWATToWasm(watContent)

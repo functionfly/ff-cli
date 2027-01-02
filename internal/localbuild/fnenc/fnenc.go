@@ -22,6 +22,7 @@ import (
 	"crypto/ed25519"
 	"encoding/binary"
 	"fmt"
+	"math"
 
 	"github.com/fxamacker/cbor/v2"
 )
@@ -142,12 +143,20 @@ func Encode(fn *File) ([]byte, error) {
 
 	out = append(out, Magic...)
 
+	schemaVersion := fn.Header.SchemaVersion
+	if schemaVersion < 0 || schemaVersion > math.MaxUint32 {
+		return nil, fmt.Errorf("fnenc: invalid schema version %d", schemaVersion)
+	}
 	var schemaVer [4]byte
-	binary.BigEndian.PutUint32(schemaVer[:], uint32(fn.Header.SchemaVersion))
+	binary.BigEndian.PutUint32(schemaVer[:], uint32(schemaVersion))
 	out = append(out, schemaVer[:]...)
 
+	headerLenNum := len(headerBytes)
+	if headerLenNum < 0 || headerLenNum > math.MaxUint32 {
+		return nil, fmt.Errorf("fnenc: encoded header too large")
+	}
 	var headerLen [4]byte
-	binary.BigEndian.PutUint32(headerLen[:], uint32(len(headerBytes)))
+	binary.BigEndian.PutUint32(headerLen[:], uint32(headerLenNum))
 	out = append(out, headerLen[:]...)
 
 	out = append(out, headerBytes...)

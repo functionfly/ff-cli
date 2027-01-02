@@ -128,7 +128,7 @@ Examples:
 	cmd.Flags().StringVar(&policyPath, "policy", "", "Policy file (.ffpolicy, required)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Output as JSON")
 
-	cmd.MarkFlagRequired("policy")
+	_ = cmd.MarkFlagRequired("policy")
 
 	return cmd
 }

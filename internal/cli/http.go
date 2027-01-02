@@ -190,7 +190,7 @@ func insecureTransport() *http.Transport {
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
 		TLSHandshakeTimeout: 10 * time.Second,
-		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // Intentional opt-in via WithInsecureTLS
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true}, // #nosec G402 -- intentional opt-in via WithInsecureTLS
 	}
 }
 

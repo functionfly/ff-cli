@@ -78,7 +78,7 @@ func runAgentCreate(name, runtime string) error {
 }
 `, name, name, runtime)
 
-	if err := os.WriteFile(agentPath, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(agentPath, []byte(content), 0600); err != nil {
 		return err
 	}
 

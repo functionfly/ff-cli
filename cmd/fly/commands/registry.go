@@ -450,7 +450,7 @@ a mismatch as recorded, never as a failed proof.`,
 			}
 
 			dir := filepath.Join(ffHomeDir(), "registry", ref.Scope, ref.Name, version)
-			if err := os.MkdirAll(dir, 0o755); err != nil {
+			if err := os.MkdirAll(dir, 0o750); err != nil {
 				return fmt.Errorf("could not create install dir: %w", err)
 			}
 
@@ -477,7 +477,7 @@ a mismatch as recorded, never as a failed proof.`,
 					return fmt.Errorf("could not fetch source (private or unavailable): %w", err)
 				}
 				sourceFile := "source"
-				if err := os.WriteFile(filepath.Join(dir, sourceFile), []byte(src.SourceCode), 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, sourceFile), []byte(src.SourceCode), 0o600); err != nil {
 					return fmt.Errorf("could not write source: %w", err)
 				}
 				sum := sha256.Sum256([]byte(src.SourceCode))
@@ -486,7 +486,7 @@ a mismatch as recorded, never as a failed proof.`,
 			}
 
 			if len(chosen.Manifest) > 0 {
-				if err := os.WriteFile(filepath.Join(dir, "manifest.json"), chosen.Manifest, 0o644); err != nil {
+				if err := os.WriteFile(filepath.Join(dir, "manifest.json"), chosen.Manifest, 0o600); err != nil {
 					return fmt.Errorf("could not write manifest: %w", err)
 				}
 			}
@@ -498,7 +498,7 @@ a mismatch as recorded, never as a failed proof.`,
 			if _, err := os.Stat(lockPath); err == nil && !force {
 				return fmt.Errorf("already installed at %s (use --force to reinstall)", dir)
 			}
-			if err := os.WriteFile(lockPath, lockBytes, 0o644); err != nil {
+			if err := os.WriteFile(lockPath, lockBytes, 0o600); err != nil {
 				return fmt.Errorf("could not write lockfile: %w", err)
 			}
 

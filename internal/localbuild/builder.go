@@ -73,7 +73,7 @@ func BuildPackage(pkgDir string, config *BuildConfig) (*BuildResult, error) {
 	config = config.withDefaults()
 
 	if config.Offline {
-		os.Setenv("FF_OFFLINE_MODE", "1")
+		_ = os.Setenv("FF_OFFLINE_MODE", "1")
 	}
 
 	fnManifest, err := manifest.ParseFromDir(pkgDir)
@@ -117,7 +117,7 @@ func BuildPackage(pkgDir string, config *BuildConfig) (*BuildResult, error) {
 	if outDir == "" {
 		outDir = filepath.Join(pkgDir, "dist")
 	}
-	if err := os.MkdirAll(outDir, 0755); err != nil {
+	if err := os.MkdirAll(outDir, 0750); err != nil {
 		return nil, &Error{Code: "output_unwritable", Message: fmt.Sprintf("cannot create output directory %s", outDir), Cause: err}
 	}
 
@@ -386,7 +386,7 @@ func GetLocalRegistryPath() string {
 
 func EnsureLocalRegistry() error {
 	path := GetLocalRegistryPath()
-	return os.MkdirAll(path, 0755)
+	return os.MkdirAll(path, 0750)
 }
 
 func PublishToLocalRegistry(fnPath, name, version string) (string, error) {
@@ -395,7 +395,7 @@ func PublishToLocalRegistry(fnPath, name, version string) (string, error) {
 	}
 
 	registryPath := filepath.Join(GetLocalRegistryPath(), name, version+".fn")
-	if err := os.MkdirAll(filepath.Dir(registryPath), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(registryPath), 0750); err != nil {
 		return "", err
 	}
 

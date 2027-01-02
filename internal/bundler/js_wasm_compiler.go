@@ -3,6 +3,7 @@ package bundler
 import (
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,8 +51,12 @@ func validateJSSource(sourceCode []byte, config *JavyCompilationConfig) error {
 	}
 
 	// Check source size
-	if uint32(len(sourceCode)) > config.MaxSourceSize {
-		return fmt.Errorf("source code size %d exceeds maximum %d bytes", len(sourceCode), config.MaxSourceSize)
+	sourceSize := len(sourceCode)
+	if sourceSize < 0 || sourceSize > math.MaxUint32 {
+		return fmt.Errorf("source code size %d exceeds maximum %d bytes", sourceSize, config.MaxSourceSize)
+	}
+	if uint32(sourceSize) > config.MaxSourceSize {
+		return fmt.Errorf("source code size %d exceeds maximum %d bytes", sourceSize, config.MaxSourceSize)
 	}
 
 	source := string(sourceCode)

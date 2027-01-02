@@ -54,7 +54,7 @@ func New(cfg *Config) (*Server, error) {
 		cfg.DataDir = filepath.Join(os.Getenv("HOME"), ".ff", "devserver")
 	}
 
-	if err := os.MkdirAll(cfg.DataDir, 0755); err != nil {
+	if err := os.MkdirAll(cfg.DataDir, 0750); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
 
@@ -231,7 +231,7 @@ func (s *Server) findAvailablePort(start int) (int, error) {
 		addr := fmt.Sprintf("127.0.0.1:%d", port)
 		ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
 		if err == nil {
-			ln.Close()
+			_ = ln.Close()
 			return port, nil
 		}
 	}
@@ -436,7 +436,8 @@ func (s *Server) handleKVGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/octet-stream")
-	_, _ = w.Write(value)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(value) // #nosec G705 -- local dev KV endpoint serves opaque bytes as application/octet-stream with nosniff
 }
 
 func (s *Server) handleKVPut(w http.ResponseWriter, r *http.Request) {
@@ -480,7 +481,7 @@ func (s *Server) handleRuntimes(w http.ResponseWriter, r *http.Request) {
 func writeJSON(w http.ResponseWriter, v interface{}, status int) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func bytesReader(data string) io.Reader {

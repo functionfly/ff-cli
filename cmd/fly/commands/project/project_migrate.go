@@ -121,7 +121,7 @@ func runProjectMigrate(sourcePath string, dryRun bool, outputDir string) error {
   }
 }
 `, projName)
-		return os.WriteFile(filepath.Join(outputDir, projName+".ffproj"), []byte(content), 0644)
+		return os.WriteFile(filepath.Join(outputDir, projName+".ffproj"), []byte(content), 0600)
 	})
 	if err != nil {
 		return err

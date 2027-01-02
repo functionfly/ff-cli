@@ -636,12 +636,12 @@ func getOAuthURLFromAPI(baseURL, provider, redirectURI string) (string, error) {
 		if resp.StatusCode >= 500 || resp.StatusCode == 429 {
 			body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 			lastErr = fmt.Errorf("API returned %d: %s", resp.StatusCode, string(body))
-			resp.Body.Close()
+			_ = resp.Body.Close()
 			continue
 		}
 
 		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		if readErr != nil {
 			return "", readErr
 		}

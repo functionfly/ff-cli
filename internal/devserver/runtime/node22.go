@@ -115,7 +115,7 @@ func (e *Node22Executor) Execute(req *Request) (*Response, error) {
 		_ = cmd.Wait()
 		return nil, fmt.Errorf("write stdin: %w", err)
 	}
-	stdin.Close()
+	_ = stdin.Close()
 
 	done := make(chan error, 1)
 	go func() {
@@ -193,17 +193,17 @@ func (e *Node22Executor) writeHandler(code []byte) (string, error) {
 	defer f.Close()
 
 	if _, err := f.Write(code); err != nil {
-		os.Remove(f.Name())
+		_ = os.Remove(f.Name())
 		return "", err
 	}
 
 	if err := f.Close(); err != nil {
-		os.Remove(f.Name())
+		_ = os.Remove(f.Name())
 		return "", err
 	}
 
 	if err := os.Chmod(f.Name(), 0600); err != nil {
-		os.Remove(f.Name())
+		_ = os.Remove(f.Name())
 		return "", err
 	}
 

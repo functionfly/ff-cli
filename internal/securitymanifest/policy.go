@@ -116,7 +116,7 @@ func WritePolicyYAML(path string, p *SecurityPolicy) error {
 		return fmt.Errorf("failed to marshal policy YAML: %w", err)
 	}
 
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := os.WriteFile(path, data, 0600); err != nil {
 		return fmt.Errorf("failed to write policy file: %w", err)
 	}
 
@@ -129,7 +129,7 @@ func WritePolicyJSON(path string, p *SecurityPolicy) error {
 		return fmt.Errorf("failed to marshal policy JSON: %w", err)
 	}
 
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := os.WriteFile(path, data, 0600); err != nil {
 		return fmt.Errorf("failed to write policy file: %w", err)
 	}
 

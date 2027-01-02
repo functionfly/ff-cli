@@ -133,7 +133,7 @@ func runCompileGo(cmd *cobra.Command) error {
 		return fmt.Errorf("could not determine function name; pass --name")
 	}
 
-	if err := os.MkdirAll(compileGoOutput, 0o755); err != nil {
+	if err := os.MkdirAll(compileGoOutput, 0o750); err != nil {
 		return fmt.Errorf("failed to create output dir: %w", err)
 	}
 	absOutput, err := filepath.Abs(compileGoOutput)

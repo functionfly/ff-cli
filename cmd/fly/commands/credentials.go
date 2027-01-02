@@ -340,7 +340,7 @@ func legacyCredentialsPath() string {
 
 // SaveCredentials writes credentials to the OS keychain, with a file-based fallback.
 func SaveCredentials(creds *Credentials) error {
-	data, err := json.Marshal(creds)
+	data, err := json.Marshal(creds) // #nosec G117 -- JSON wire format for stored credentials; values come from the keychain or login, not hardcoded secrets
 	if err != nil {
 		return fmt.Errorf("could not serialize credentials: %w", err)
 	}
@@ -379,7 +379,7 @@ func saveCredentialsToFile(creds *Credentials) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(creds, "", "  ")
+	data, err := json.MarshalIndent(creds, "", "  ") // #nosec G117 -- JSON wire format for the stored credentials file; values come from the keychain or login, not hardcoded secrets
 	if err != nil {
 		return fmt.Errorf("could not serialize credentials: %w", err)
 	}

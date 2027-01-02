@@ -90,7 +90,11 @@ func ManifestToBinary(sm *SecurityManifest) (*SecurityBinary, error) {
 		return nil, err
 	}
 
-	now := uint64(time.Now().Unix())
+	unixNow := time.Now().Unix()
+	if unixNow < 0 {
+		unixNow = 0
+	}
+	now := uint64(unixNow)
 
 	header := BinaryHeader{
 		FormatVersion:    SchemaVersionFFBIN,
@@ -121,7 +125,11 @@ func ManifestToBinary(sm *SecurityManifest) (*SecurityBinary, error) {
 	header.CreatedAt = now
 	if sm.ExpiresAt != "" {
 		if expTime, err := parseTime(sm.ExpiresAt); err == nil {
-			header.ExpiresAt = uint64(expTime.Unix())
+			sec := expTime.Unix()
+			if sec < 0 {
+				sec = 0
+			}
+			header.ExpiresAt = uint64(sec)
 		}
 	}
 
@@ -211,10 +219,10 @@ func Encode(sb *SecurityBinary) ([]byte, error) {
 	buf.Write(sb.Magic[:])
 
 	schemaVerBytes := [4]byte{
-		byte(sb.SchemaVersion >> 24),
-		byte(sb.SchemaVersion >> 16),
-		byte(sb.SchemaVersion >> 8),
-		byte(sb.SchemaVersion),
+		byte((sb.SchemaVersion >> 24) & 0xff),
+		byte((sb.SchemaVersion >> 16) & 0xff),
+		byte((sb.SchemaVersion >> 8) & 0xff),
+		byte(sb.SchemaVersion & 0xff),
 	}
 	buf.Write(schemaVerBytes[:])
 
@@ -224,10 +232,10 @@ func Encode(sb *SecurityBinary) ([]byte, error) {
 	}
 
 	headerLenBytes := [4]byte{
-		byte(len(headerBytes) >> 24),
-		byte(len(headerBytes) >> 16),
-		byte(len(headerBytes) >> 8),
-		byte(len(headerBytes)),
+		byte((len(headerBytes) >> 24) & 0xff),
+		byte((len(headerBytes) >> 16) & 0xff),
+		byte((len(headerBytes) >> 8) & 0xff),
+		byte(len(headerBytes) & 0xff),
 	}
 	buf.Write(headerLenBytes[:])
 
@@ -264,7 +272,7 @@ func WriteYAML(path string, sm *SecurityManifest) error {
 		return fmt.Errorf("failed to marshal YAML: %w", err)
 	}
 
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := os.WriteFile(path, data, 0600); err != nil {
 		return fmt.Errorf("failed to write YAML file: %w", err)
 	}
 
@@ -277,7 +285,7 @@ func WriteJSON(path string, sm *SecurityManifest) error {
 		return fmt.Errorf("failed to marshal JSON: %w", err)
 	}
 
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := os.WriteFile(path, data, 0600); err != nil {
 		return fmt.Errorf("failed to write JSON file: %w", err)
 	}
 
@@ -393,7 +401,7 @@ func BuildFromYAML(sourcePath string, cfg *BuildConfig) (*BuildResult, error) {
 		return nil, fmt.Errorf("failed to encode binary: %w", err)
 	}
 
-	if err := os.WriteFile(cfg.OutputPath, data, 0644); err != nil {
+	if err := os.WriteFile(cfg.OutputPath, data, 0600); err != nil {
 		return nil, fmt.Errorf("failed to write output: %w", err)
 	}
 

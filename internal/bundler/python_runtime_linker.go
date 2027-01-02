@@ -3,6 +3,7 @@ package bundler
 import (
 	"bytes"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 
@@ -350,7 +351,11 @@ func parseWasmImportsExports(payload []byte) (imports map[string]bool, exports m
 		if err != nil {
 			return nil, nil, err
 		}
-		if secLen > uint32(r.Len()) {
+		remaining := r.Len()
+		if remaining < 0 || remaining > math.MaxUint32 {
+			return nil, nil, fmt.Errorf("section length exceeds buffer")
+		}
+		if secLen > uint32(remaining) {
 			return nil, nil, fmt.Errorf("section length exceeds buffer")
 		}
 		sec := make([]byte, secLen)

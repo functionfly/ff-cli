@@ -186,5 +186,5 @@ func generateBundle(manifest *projectManifest, outputDir, bundlePath string) err
 		return err
 	}
 
-	return os.WriteFile(bundlePath, data, 0644)
+	return os.WriteFile(bundlePath, data, 0600)
 }

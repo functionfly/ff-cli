@@ -435,10 +435,20 @@ func findOrCreateTsconfig(entryFile string, customTSConfig string, strictMode bo
 		dir = parent
 	}
 
-	// Create default tsconfig
+	// Create default tsconfig in a uniquely named temp file.
 	defaultConfig := createDefaultTsconfig(strictMode)
-	tempFile := filepath.Join(os.TempDir(), fmt.Sprintf("functionfly-tsconfig-%d.json", os.Getpid()))
-	if err := os.WriteFile(tempFile, []byte(defaultConfig), 0600); err != nil {
+	f, err := os.CreateTemp("", "functionfly-tsconfig-*.json")
+	if err != nil {
+		return "", err
+	}
+	tempFile := f.Name()
+	if _, err := f.WriteString(defaultConfig); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tempFile)
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(tempFile)
 		return "", err
 	}
 

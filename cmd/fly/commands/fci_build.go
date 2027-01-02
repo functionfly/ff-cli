@@ -113,10 +113,10 @@ func runFCIBuild(outputPath, entry string, skipTS bool) error {
 	defer out.Close()
 
 	lenBuf := []byte{
-		byte(len(canonical) >> 24),
-		byte(len(canonical) >> 16),
-		byte(len(canonical) >> 8),
-		byte(len(canonical)),
+		byte((len(canonical) >> 24) & 0xff),
+		byte((len(canonical) >> 16) & 0xff),
+		byte((len(canonical) >> 8) & 0xff),
+		byte(len(canonical) & 0xff),
 	}
 	if _, err := out.Write(lenBuf); err != nil {
 		return err
@@ -239,7 +239,7 @@ func bundlePythonImplant(entryFile string) ([]byte, int, error) {
 		if info.IsDir() || rel == "." {
 			return nil
 		}
-		file, err := os.Open(path)
+		file, err := os.Open(path) // #nosec G122 -- walk over the local bundle directory; entries are read inside the same tree
 		if err != nil {
 			return err
 		}

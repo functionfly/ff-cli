@@ -60,7 +60,7 @@ func runRepoInit() error {
 	}
 
 	// Create initial commit marker
-	if err := os.WriteFile(filepath.Join(ffrDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(ffrDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0600); err != nil {
 		return fmt.Errorf("write HEAD: %w", err)
 	}
 

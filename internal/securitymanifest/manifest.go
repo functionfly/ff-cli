@@ -544,10 +544,10 @@ func (sb *SecurityBinary) WithoutSignature() []byte {
 	data = append(data, magic[:]...)
 
 	schemaVerBytes := [4]byte{
-		byte(sb.SchemaVersion >> 24),
-		byte(sb.SchemaVersion >> 16),
-		byte(sb.SchemaVersion >> 8),
-		byte(sb.SchemaVersion),
+		byte((sb.SchemaVersion >> 24) & 0xff),
+		byte((sb.SchemaVersion >> 16) & 0xff),
+		byte((sb.SchemaVersion >> 8) & 0xff),
+		byte(sb.SchemaVersion & 0xff),
 	}
 	data = append(data, schemaVerBytes[:]...)
 

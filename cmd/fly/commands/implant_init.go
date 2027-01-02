@@ -109,7 +109,7 @@ func copyTemplateDir(src, dst, name string, force bool) error {
 			return nil
 		}
 
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path) // #nosec G122 -- walk over a local template tree; entries are read inside the same tree
 		if err != nil {
 			return fmt.Errorf("read file %s: %w", path, err)
 		}

@@ -346,7 +346,7 @@ func runUnpack(packPath, outputDir, verifyKeyPath string, listOnly bool) error {
 
 	// Extraction is local. Reject path traversal before writing anything:
 	// a crafted archive could otherwise write outside outputDir.
-	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+	if err := os.MkdirAll(outputDir, 0o750); err != nil {
 		return fmt.Errorf("cannot create output directory %s: %w", outputDir, err)
 	}
 	absOut, err := filepath.Abs(outputDir)
@@ -395,7 +395,7 @@ func runUnpack(packPath, outputDir, verifyKeyPath string, listOnly bool) error {
 	// be good (or was not requested), so this step is safe to perform.
 	for _, e := range entries {
 		target := filepath.Join(absOut, e.name)
-		if err := os.WriteFile(target, e.data, 0o644); err != nil {
+		if err := os.WriteFile(target, e.data, 0o600); err != nil {
 			return fmt.Errorf("failed to write %s: %w", target, err)
 		}
 		artifacts = append(artifacts, e.name)
@@ -422,6 +422,14 @@ func runUnpack(packPath, outputDir, verifyKeyPath string, listOnly bool) error {
 	}
 	return nil
 }
+
+// Limits on a single archive member. A crafted .ffpkg stream can claim a
+// huge size, so manifests and entries are read through io.LimitReader and
+// oversized ones are rejected instead of exhausting memory.
+const (
+	maxFfpkgManifestBytes = 1 << 20   // 1 MiB
+	maxFfpkgEntryBytes    = 512 << 20 // 512 MiB
+)
 
 // ffpkgEntry is one extracted file from an .ffpkg archive.
 type ffpkgEntry struct {
@@ -457,9 +465,15 @@ func readFfpkgEntries(packData []byte) ([]ffpkgEntry, ffpkgManifest, error) {
 		}
 
 		if base == "manifest.json" {
+			if hdr.Size > maxFfpkgManifestBytes {
+				return nil, man, fmt.Errorf("manifest.json in archive is too large (%d bytes)", hdr.Size)
+			}
 			buf := &bytes.Buffer{}
-			if _, err := io.Copy(buf, tr); err != nil {
+			if _, err := io.Copy(buf, io.LimitReader(tr, maxFfpkgManifestBytes+1)); err != nil {
 				return nil, man, fmt.Errorf("failed to read manifest.json: %w", err)
+			}
+			if buf.Len() > maxFfpkgManifestBytes {
+				return nil, man, fmt.Errorf("manifest.json in archive exceeds %d bytes", maxFfpkgManifestBytes)
 			}
 			if err := json.Unmarshal(buf.Bytes(), &man); err != nil {
 				return nil, man, fmt.Errorf("invalid manifest.json in archive: %w", err)
@@ -467,9 +481,15 @@ func readFfpkgEntries(packData []byte) ([]ffpkgEntry, ffpkgManifest, error) {
 			continue
 		}
 
-		data, err := io.ReadAll(tr)
+		if hdr.Size > maxFfpkgEntryBytes {
+			return nil, man, fmt.Errorf("%s in archive is too large (%d bytes)", base, hdr.Size)
+		}
+		data, err := io.ReadAll(io.LimitReader(tr, maxFfpkgEntryBytes+1))
 		if err != nil {
 			return nil, man, fmt.Errorf("failed to read %s: %w", base, err)
+		}
+		if len(data) > maxFfpkgEntryBytes {
+			return nil, man, fmt.Errorf("%s in archive exceeds %d bytes", base, maxFfpkgEntryBytes)
 		}
 		entries = append(entries, ffpkgEntry{name: base, data: data})
 	}
@@ -535,8 +555,11 @@ func listFfpkgLocal(packPath string) error {
 		}
 		if hdr.Name == "manifest.json" || strings.HasSuffix(hdr.Name, "/manifest.json") {
 			buf := &bytes.Buffer{}
-			if _, err := io.Copy(buf, tr); err != nil {
+			if _, err := io.Copy(buf, io.LimitReader(tr, maxFfpkgManifestBytes+1)); err != nil {
 				return fmt.Errorf("failed to read manifest.json: %w", err)
+			}
+			if buf.Len() > maxFfpkgManifestBytes {
+				return fmt.Errorf("manifest.json in archive exceeds %d bytes", maxFfpkgManifestBytes)
 			}
 			manifestBytes = buf.Bytes()
 		}

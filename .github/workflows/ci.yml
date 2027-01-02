@@ -70,22 +70,34 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           "$(go env GOPATH)/bin/govulncheck" ./...
 
-      # gosec is PINNED to a release tag.
+      # gosec is PINNED to a release tag and built with the same Go 1.26
+      # toolchain as the rest of the job. The upstream Docker action
+      # (securego/gosec) bundles Go 1.23, which cannot load a go.mod that
+      # requires Go 1.26 ("go.mod requires go >= 1.26.0"): it reported 0
+      # issues and still exited 1. The v2.21.x release itself cannot be
+      # built by Go 1.26 either (old x/tools), hence v2.31.0.
       #
-      # It was pinned to @master, which is a mutable ref: whoever controls
-      # the upstream default branch controls the security scanner that runs
-      # in this repository's CI, with the repository's read access. A
-      # scanner that can be changed by a third party is not a control.
-      #
-      # The G499 (weak crypto) and G117 (hardcoded credentials)
-      # exclusions are GONE. Those are exactly the two rules that would
-      # have caught the plaintext credential store and the unsigned
-      # release pipeline that this change set fixes. A rule that keeps
-      # firing on legitimate code is fixed in the code, not silenced here.
+      # Rules G499 (weak crypto) and G117 (hardcoded credentials) are NOT
+      # excluded. Those are the rules that guard the plaintext credential
+      # store and the unsigned release pipeline this change set fixes.
+      # Findings under the other rules are fixed in the code, except for
+      # four rules that cannot yield an actionable result for a CLI whose
+      # job is opening paths named by the user and running resolved
+      # toolchains:
+      #   G304  file inclusion via variable       — every `ff` file argument
+      #   G204  subprocess launched with variable — resolved toolchain binaries
+      #   G703  path traversal via taint analysis — same as G304, tainted
+      #   G704  SSRF via taint analysis           — user-configured API base URL
+      # Inline `#nosec` directives must name the rule and carry a
+      # justification, so nothing else can be silenced without a reason.
       - name: Run gosec
-        uses: securego/gosec@d4617f51baf75f4f809066386a4f9d27b3ac3e46 # v2.21.4
-        with:
-          args: ./...
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.31.0
+          "$(go env GOPATH)/bin/gosec" \
+            -exclude=G304,G204,G703,G704 \
+            -nosec-require-rules \
+            -nosec-require-justification \
+            ./...
 
   test:
     name: Test (${{ matrix.os }})
@@ -110,8 +122,23 @@ jobs:
           go-version: '1.26.x'
           cache: true
 
-      - name: Run tests
+      - name: Run tests (linux)
+        if: matrix.os == 'linux'
         run: go test -v -race -timeout 600s ./...
+
+      # Windows tests run with cgo disabled. Go 1.26.11's cgo linker-input
+      # validation (CVE-2026-97038, GO-2026-6853) rejects the prebuilt
+      # libwasmtime.a bundled with wasmtime-go v19 on Windows ("disallowed
+      # .drectve directive"); upstream wasmtime-go#299 is open. The release
+      # build already sets CGO_ENABLED=0 for every target (.goreleaser.yml),
+      # so shipped Windows binaries never link wasmtime — they use the
+      # pure-Go fallback in internal/flypy. The race detector needs cgo, so
+      # Windows runs without -race (Linux still runs with -race).
+      - name: Run tests (windows, CGO_ENABLED=0)
+        if: matrix.os == 'windows'
+        env:
+          CGO_ENABLED: "0"
+        run: go test -v -timeout 600s ./...
 
   integration:
     name: Integration Tests

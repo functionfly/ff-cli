@@ -163,7 +163,7 @@ func newVaultAICreateCmd() *cobra.Command {
 	cmd.Flags().IntVar(&priority, "priority", 1, "Priority (lower = preferred)")
 	cmd.Flags().BoolVar(&isDefault, "default", false, "Set as default connection")
 	cmd.Flags().Float64Var(&monthlyBudget, "budget", 0, "Monthly budget in dollars")
-	cmd.MarkFlagRequired("provider")
+	_ = cmd.MarkFlagRequired("provider")
 	return cmd
 }
 
@@ -231,7 +231,7 @@ func newVaultAIUpdateCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&isDefault, "default", false, "Set as default")
 	cmd.Flags().Float64Var(&monthlyBudget, "budget", 0, "Monthly budget in dollars")
 	cmd.Flags().StringVar(&status, "status", "", "Status (active, inactive, error)")
-	cmd.MarkFlagRequired("id")
+	_ = cmd.MarkFlagRequired("id")
 	return cmd
 }
 
@@ -264,7 +264,7 @@ func newVaultAIDeleteCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&id, "id", "", "Connection ID (required)")
-	cmd.MarkFlagRequired("id")
+	_ = cmd.MarkFlagRequired("id")
 	return cmd
 }
 

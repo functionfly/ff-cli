@@ -3,6 +3,7 @@ package commands
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -57,10 +58,18 @@ Examples:
 				}
 
 				if binary.Header.CreatedAt > 0 {
-					inspectResult.CreatedAt = time.Unix(int64(binary.Header.CreatedAt), 0)
+					sec := binary.Header.CreatedAt
+					if sec > math.MaxInt64 {
+						sec = math.MaxInt64
+					}
+					inspectResult.CreatedAt = time.Unix(int64(sec), 0)
 				}
 				if binary.Header.ExpiresAt > 0 {
-					inspectResult.ExpiresAt = time.Unix(int64(binary.Header.ExpiresAt), 0)
+					sec := binary.Header.ExpiresAt
+					if sec > math.MaxInt64 {
+						sec = math.MaxInt64
+					}
+					inspectResult.ExpiresAt = time.Unix(int64(sec), 0)
 				}
 
 				// Extract binary-specific info

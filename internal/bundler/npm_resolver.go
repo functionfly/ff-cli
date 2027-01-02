@@ -596,8 +596,8 @@ func compareSemver(v1, v2 string) int {
 	for i := 0; i < len(v1Parts) && i < len(v2Parts); i++ {
 		v1Num := 0
 		v2Num := 0
-		fmt.Sscanf(v1Parts[i], "%d", &v1Num) //nolint:errcheck
-		fmt.Sscanf(v2Parts[i], "%d", &v2Num) //nolint:errcheck
+		_, _ = fmt.Sscanf(v1Parts[i], "%d", &v1Num)
+		_, _ = fmt.Sscanf(v2Parts[i], "%d", &v2Num)
 
 		if v1Num < v2Num {
 			return -1
@@ -665,7 +665,7 @@ func satisfiesCaretRange(version, base string) bool {
 	}
 	baseParts := strings.Split(strings.TrimPrefix(base, "v"), ".")
 	major := 0
-	fmt.Sscanf(baseParts[0], "%d", &major) //nolint:errcheck
+	_, _ = fmt.Sscanf(baseParts[0], "%d", &major)
 	upper := fmt.Sprintf("%d.0.0", major+1)
 	return compareSemver(version, upper) < 0
 }
@@ -680,8 +680,8 @@ func satisfiesTildeRange(version, base string) bool {
 		return true
 	}
 	major, minor := 0, 0
-	fmt.Sscanf(baseParts[0], "%d", &major) //nolint:errcheck
-	fmt.Sscanf(baseParts[1], "%d", &minor) //nolint:errcheck
+	_, _ = fmt.Sscanf(baseParts[0], "%d", &major)
+	_, _ = fmt.Sscanf(baseParts[1], "%d", &minor)
 	upper := fmt.Sprintf("%d.%d.0", major, minor+1)
 	return compareSemver(version, upper) < 0
 }

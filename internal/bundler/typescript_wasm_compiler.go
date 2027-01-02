@@ -225,12 +225,15 @@ func compileWithJavy(jsSource string, manifest *manifest.Manifest) ([]byte, erro
 		return nil, NewBundlerError("typescript-wasm compile", "javy not found")
 	}
 
-	// Create temporary files
-	tempDir := os.TempDir()
-	jsFile := filepath.Join(tempDir, fmt.Sprintf("functionfly-%d.js", os.Getpid()))
-	wasmFile := filepath.Join(tempDir, fmt.Sprintf("functionfly-%d.wasm", os.Getpid()))
-	defer os.Remove(jsFile)
-	defer os.Remove(wasmFile)
+	// Create a private temp directory. A predictable name in the shared temp
+	// directory can be pre-created by another user.
+	tempDir, err := os.MkdirTemp("", "functionfly-javy-*")
+	if err != nil {
+		return nil, NewBundlerErrorWithCause("typescript-wasm compile", "failed to create temp dir", err)
+	}
+	defer os.RemoveAll(tempDir)
+	jsFile := filepath.Join(tempDir, "input.js")
+	wasmFile := filepath.Join(tempDir, "output.wasm")
 
 	// Write JavaScript to temp file
 	if err := os.WriteFile(jsFile, []byte(jsSource), 0600); err != nil {
@@ -648,10 +651,10 @@ func embedMetadata(wasmBinary []byte, metadata *WASMMetadata) ([]byte, error) {
 	// Create a magic header to identify our format
 	header := []byte("FFWB") // FunctionFly WASM Binary
 	metadataLen := make([]byte, 4)
-	metadataLen[0] = byte(len(metadataJSON) >> 24)
-	metadataLen[1] = byte(len(metadataJSON) >> 16)
-	metadataLen[2] = byte(len(metadataJSON) >> 8)
-	metadataLen[3] = byte(len(metadataJSON))
+	metadataLen[0] = byte((len(metadataJSON) >> 24) & 0xff)
+	metadataLen[1] = byte((len(metadataJSON) >> 16) & 0xff)
+	metadataLen[2] = byte((len(metadataJSON) >> 8) & 0xff)
+	metadataLen[3] = byte(len(metadataJSON) & 0xff)
 
 	// Combine: header + metadata length + metadata + WASM binary
 	result := make([]byte, 0, len(header)+len(metadataLen)+len(metadataJSON)+len(wasmBinary))

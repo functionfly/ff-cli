@@ -92,7 +92,7 @@ Examples:
 	cmd.Flags().StringVarP(&outputPath, "output", "O", "", "Output path (default: overwrite source)")
 	cmd.Flags().BoolVar(&build, "build", false, "Also build signed .ffbin")
 
-	cmd.MarkFlagRequired("key")
+	_ = cmd.MarkFlagRequired("key")
 
 	return cmd
 }
